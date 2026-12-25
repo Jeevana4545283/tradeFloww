@@ -6,7 +6,6 @@ import {
   ArrowRight,
   Plus,
   Search,
-  Upload,
   FileText,
   Ship,
   Package,
@@ -16,9 +15,7 @@ import {
   ShieldCheck,
   CheckCircle2,
   Clock,
-  AlertCircle,
   X,
-  Trash2,
   ChevronRight
 } from "lucide-react";
 
@@ -27,8 +24,15 @@ import "../../index.css";
 import ShipmentDetails from "./ShipmentDetails";
 import CompanySetup from "./CompanySetup";
 import OrdersContracts from "./OrdersContracts";
+import PreShipment from "./PreShipment";
+import CustomsClearance from "./CustomsClearance";
+import Transportation from "./Transportation";
+import PaymentClosing from "./PaymentClosing";
 
+// --------------------------------------------------
 // EXPORT WORKFLOW STAGES
+// --------------------------------------------------
+
 const stages = [
   {
     id: "setup",
@@ -74,37 +78,10 @@ const stages = [
   }
 ];
 
-// EXPORT DOCUMENTS
-const documents = [
-  { id: "E01", name: "IEC Certificate", stage: "setup", issuer: "DGFT", required: true },
-  { id: "E02", name: "GST Registration Certificate", stage: "setup", issuer: "GST Department", required: true },
-  { id: "E03", name: "AD Code Registration Letter", stage: "setup", issuer: "Exporter's Bank", required: true },
-  { id: "E04", name: "EIC Certificate of Approval", stage: "setup", issuer: "Export Inspection Council", condition: "eic" },
-
-  { id: "E05", name: "Quotation", stage: "order", issuer: "Exporter", required: true },
-  { id: "E06", name: "Purchase Order", stage: "order", issuer: "Buyer", required: true },
-  { id: "E07", name: "Proforma Invoice", stage: "order", issuer: "Exporter", required: true },
-  { id: "E08", name: "Export Sales Contract", stage: "order", issuer: "Seller and Buyer", required: true },
-  { id: "E09", name: "Letter of Credit (SWIFT MT700)", stage: "order", issuer: "Buyer's Bank", condition: "lc" },
-
-  { id: "E10", name: "Commercial Invoice", stage: "preshipment", issuer: "Exporter", required: true },
-  { id: "E11", name: "Packing List", stage: "preshipment", issuer: "Exporter", required: true },
-  { id: "E12", name: "Booking Confirmation", stage: "preshipment", issuer: "Shipping Line", required: true },
-  { id: "E13", name: "Pre-shipment Inspection Certificate", stage: "preshipment", issuer: "Inspection Agency", condition: "inspection" },
-  { id: "E14", name: "Marine Cargo Insurance Certificate", stage: "preshipment", issuer: "Insurance Company", condition: "insurance" },
-  { id: "E15", name: "Certificate of Origin", stage: "preshipment", issuer: "Chamber of Commerce", required: true },
-
-  { id: "E16", name: "CHA Authorisation Letter", stage: "customs", issuer: "Exporter", required: true },
-  { id: "E17", name: "Shipping Bill", stage: "customs", issuer: "CHA / Customs", required: true },
-
-  { id: "E18", name: "Air Waybill (AWB)", stage: "transport", issuer: "Airline / Agent", condition: "air" },
-  { id: "E19", name: "Ocean Bill of Lading (B/L)", stage: "transport", issuer: "Shipping Line", condition: "sea" },
-
-  { id: "E20", name: "Bill of Exchange", stage: "payment", issuer: "Exporter", condition: "lc" },
-  { id: "E21", name: "e-BRC", stage: "payment", issuer: "Exporter's Bank", required: true }
-];
-
+// --------------------------------------------------
 // SAMPLE SHIPMENTS
+// --------------------------------------------------
+
 const initialShipments = [
   {
     id: "EXP-2026-001",
@@ -150,7 +127,10 @@ const initialShipments = [
   }
 ];
 
+// --------------------------------------------------
 // SAMPLE CLIENTS
+// --------------------------------------------------
+
 const initialClients = [
   {
     id: 1,
@@ -209,20 +189,28 @@ const initialClients = [
   }
 ];
 
-// LOAD SAVED SHIPMENTS
+// --------------------------------------------------
+// LOAD SHIPMENTS FROM LOCAL STORAGE
+// --------------------------------------------------
+
 const loadShipments = () => {
   try {
     const saved = JSON.parse(
       localStorage.getItem("tradeflow-exports")
     );
 
-    return Array.isArray(saved) ? saved : initialShipments;
+    return Array.isArray(saved)
+      ? saved
+      : initialShipments;
   } catch {
     return initialShipments;
   }
 };
 
-// BUYER + SHIPMENT FORM
+// --------------------------------------------------
+// EMPTY SHIPMENT FORM
+// --------------------------------------------------
+
 const emptyForm = {
   buyer: "",
   buyerContact: "",
@@ -242,6 +230,10 @@ const emptyForm = {
   insuranceByExporter: false
 };
 
+// --------------------------------------------------
+// MAIN EXPORT COMPONENT
+// --------------------------------------------------
+
 export default function Export({ initialStage = null }) {
   const [shipments, setShipments] = useState(loadShipments);
 
@@ -249,19 +241,26 @@ export default function Export({ initialStage = null }) {
   const [selectedId, setSelectedId] = useState("");
 
   const [search, setSearch] = useState("");
+
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState(emptyForm);
 
   const [showShipmentDetails, setShowShipmentDetails] = useState(false);
 
+  // ------------------------------------------------
   // SYNC SIDEBAR SELECTION
+  // ------------------------------------------------
+
   useEffect(() => {
     setActiveStage(initialStage);
     setSelectedId("");
     setShowShipmentDetails(false);
   }, [initialStage]);
 
+  // ------------------------------------------------
   // SAVE SHIPMENTS
+  // ------------------------------------------------
+
   useEffect(() => {
     localStorage.setItem(
       "tradeflow-exports",
@@ -269,12 +268,18 @@ export default function Export({ initialStage = null }) {
     );
   }, [shipments]);
 
+  // ------------------------------------------------
   // SELECTED SHIPMENT
+  // ------------------------------------------------
+
   const selected = shipments.find(
     item => item.id === selectedId
   );
 
+  // ------------------------------------------------
   // SEARCH SHIPMENTS
+  // ------------------------------------------------
+
   const visibleShipments = useMemo(() => {
     const query = search.toLowerCase();
 
@@ -285,70 +290,30 @@ export default function Export({ initialStage = null }) {
     );
   }, [shipments, search]);
 
-  // CONDITIONAL DOCUMENTS
-  const getApplicableDocs = shipment => {
-    return documents.filter(doc => {
-      if (doc.condition === "lc") {
-        return shipment.payment === "LC";
-      }
-
-      if (doc.condition === "eic") {
-        return shipment.eic;
-      }
-
-      if (doc.condition === "inspection") {
-        return shipment.inspection;
-      }
-
-      if (doc.condition === "insurance") {
-        return shipment.insurance && shipment.insuranceByExporter;
-      }
-
-      if (doc.condition === "air") {
-        return shipment.transport === "Air";
-      }
-
-      if (doc.condition === "sea") {
-        return shipment.transport === "Sea";
-      }
-
-      return true;
-    });
-  };
-
+  // ------------------------------------------------
   // DOCUMENT PROGRESS
+  // ------------------------------------------------
+
   const getProgress = shipment => {
-    const docs = getApplicableDocs(shipment);
+    const uploaded = Object.values(
+      shipment.documents || {}
+    ).filter(doc => doc.status === "Uploaded").length;
 
-    if (!docs.length) return 0;
-
-    const completed = docs.filter(
-      doc => shipment.documents?.[doc.id]?.status === "Uploaded"
-    ).length;
-
-    return Math.round(
-      (completed / docs.length) * 100
-    );
+    return Math.round((uploaded / 21) * 100);
   };
 
-  // UPDATE SHIPMENT
-  const updateShipment = (id, updater) => {
-    setShipments(current =>
-      current.map(item =>
-        item.id === id ? updater(item) : item
-      )
-    );
-  };
+  // ------------------------------------------------
+  // SAVE BUYER AS CLIENT
+  // ------------------------------------------------
 
-  // AUTOMATICALLY ADD OR UPDATE CLIENT
   const saveBuyerAsClient = buyerDetails => {
-    const savedClients = localStorage.getItem(
-      "tradeflow-clients"
-    );
-
     let clients;
 
     try {
+      const savedClients = localStorage.getItem(
+        "tradeflow-clients"
+      );
+
       clients = savedClients
         ? JSON.parse(savedClients)
         : initialClients;
@@ -360,7 +325,9 @@ export default function Export({ initialStage = null }) {
       clients = initialClients;
     }
 
-    const companyName = buyerDetails.buyer.trim().toLowerCase();
+    const companyName = buyerDetails.buyer
+      .trim()
+      .toLowerCase();
 
     const existingClient = clients.find(
       client =>
@@ -409,7 +376,10 @@ export default function Export({ initialStage = null }) {
     );
   };
 
+  // ------------------------------------------------
   // CREATE NEW SHIPMENT
+  // ------------------------------------------------
+
   const createShipment = event => {
     event.preventDefault();
 
@@ -435,634 +405,420 @@ export default function Export({ initialStage = null }) {
     setShowCreate(false);
   };
 
-  // UPLOAD DOCUMENT
-  const uploadDocument = (docId, file) => {
-    if (!file || !selected) return;
-
-    updateShipment(selected.id, item => ({
-      ...item,
-      documents: {
-        ...item.documents,
-        [docId]: {
-          fileName: file.name,
-          fileSize: file.size,
-          uploadedAt: new Date().toISOString(),
-          status: "Uploaded"
-        }
-      }
-    }));
-  };
-
-  // REMOVE DOCUMENT
-  const removeDocument = docId => {
-    if (!selected) return;
-
-    updateShipment(selected.id, item => {
-      const next = { ...item.documents };
-
-      delete next[docId];
-
-      return {
-        ...item,
-        documents: next
-      };
-    });
-  };
-
-  // STAGE DOCUMENTS
-  const stageDocs = selected && activeStage
-    ? getApplicableDocs(selected).filter(
-        doc => doc.stage === activeStage
-      )
-    : [];
-
-  const stageCompleted = stageDocs.filter(
-    doc => selected?.documents?.[doc.id]?.status === "Uploaded"
-  ).length;
-
-  const activeStageInfo = stages.find(
-    stage => stage.id === activeStage
-  );
-
+  // ------------------------------------------------
   // BACK TO OVERVIEW
+  // ------------------------------------------------
+
   const goToOverview = () => {
     setActiveStage(null);
     setSelectedId("");
+    setShowShipmentDetails(false);
   };
 
-  // EDIT SHIPMENT PLACEHOLDER
+  // ------------------------------------------------
+  // EDIT SHIPMENT
+  // ------------------------------------------------
+
   const handleEditShipment = () => {
     alert(
       "Edit Shipment functionality will be added in the next step."
     );
   };
 
+  // ------------------------------------------------
+  // ACTIVE STAGE INFORMATION
+  // ------------------------------------------------
+
+  const activeStageInfo = stages.find(
+    stage => stage.id === activeStage
+  );
+
+  // ------------------------------------------------
+  // OPEN STAGE
+  // ------------------------------------------------
+
+  const openStage = stageId => {
+    setActiveStage(stageId);
+    setSelectedId("");
+    setShowShipmentDetails(false);
+  };
+
+  // ------------------------------------------------
+  // RENDER
+  // ------------------------------------------------
+
   return (
     <>
-      {/* SHIPMENT DETAILS PAGE */}
+      {/* ------------------------------------------ */}
+      {/* SHIPMENT DETAILS */}
+      {/* ------------------------------------------ */}
+
       {showShipmentDetails ? (
         <ShipmentDetails
           shipment={selected}
           onBack={() => setShowShipmentDetails(false)}
           onEdit={handleEditShipment}
         />
-      ) : (
-        <div className="export-page">
+      ) : activeStage ? (
 
-          {/* HEADER */}
-          <div className="export-header">
-            <div>
-              <div className="export-breadcrumb">
-                TradeFlow <ChevronRight size={13} /> Export
+        /* ---------------------------------------- */
+        /* SEPARATE WORKFLOW PAGES */
+        /* ---------------------------------------- */
 
-                {activeStageInfo && (
-                  <>
-                    <ChevronRight size={13} />
-                    {activeStageInfo.name}
-                  </>
-                )}
-              </div>
+        <>
 
-              <h1>
-                {activeStageInfo
-                  ? activeStageInfo.name
-                  : "Export Management"}
-              </h1>
-
-              <p>
-                {activeStageInfo
-                  ? activeStageInfo.description
-                  : "Manage export orders, documents, customs clearance and payments."}
-              </p>
-            </div>
-
-            <div className="export-header-actions">
-              {activeStage ? (
-                <button
-                  className="export-outline-btn"
-                  onClick={goToOverview}
-                >
-                  <ArrowLeft size={15} />
-                  Export Overview
-                </button>
-              ) : (
-                <button
-                  className="export-primary-btn"
-                  onClick={() => setShowCreate(true)}
-                >
-                  <Plus size={17} />
-                  Create Export
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* EXPORT OVERVIEW */}
-          {!activeStage && (
-            <>
-              {/* STATISTICS */}
-              <div className="export-stat-grid">
-                {[
-                  {
-                    label: "Total Exports",
-                    value: shipments.length,
-                    icon: Package
-                  },
-                  {
-                    label: "In Progress",
-                    value: shipments.filter(
-                      s => s.status === "In Progress"
-                    ).length,
-                    icon: Clock
-                  },
-                  {
-                    label: "Pending Documents",
-                    value: shipments.filter(
-                      s => s.status === "Pending Documents"
-                    ).length,
-                    icon: FileText
-                  },
-                  {
-                    label: "Completed Documents",
-                    value: shipments.reduce(
-                      (sum, s) =>
-                        sum +
-                        getApplicableDocs(s).filter(
-                          d => s.documents?.[d.id]?.status === "Uploaded"
-                        ).length,
-                      0
-                    ),
-                    icon: CheckCircle2
-                  }
-                ].map(stat => {
-                  const Icon = stat.icon;
-
-                  return (
-                    <div
-                      className="export-stat-card"
-                      key={stat.label}
-                    >
-                      <div className="export-stat-icon">
-                        <Icon size={19} />
-                      </div>
-
-                      <div>
-                        <span>{stat.label}</span>
-                        <strong>{stat.value}</strong>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* WORKFLOW STAGES */}
-              <div className="export-workflow">
-                <div className="export-section-heading">
-                  <div>
-                    <h2>Export Workflow</h2>
-                    <p>Select a stage to open its separate page.</p>
-                  </div>
-                </div>
-
-                <div className="export-stage-grid">
-                  {stages.map((stage, index) => {
-                    const Icon = stage.icon;
-
-                    return (
-                      <button
-                        key={stage.id}
-                        className="export-stage-card"
-                        onClick={() => {
-                          setActiveStage(stage.id);
-                          setSelectedId("");
-                        }}
-                      >
-                        <div className="export-stage-top">
-                          <span className="export-stage-number">
-                            0{index + 1}
-                          </span>
-
-                          <Icon size={20} />
-                        </div>
-
-                        <strong>{stage.name}</strong>
-                        <span>{stage.range}</span>
-
-                        <small className="export-stage-open">
-                          Open Page
-                          <ArrowRight size={14} />
-                        </small>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* SHIPMENT LIST */}
-              <div className="export-list-panel">
-                <div className="export-section-heading">
-                  <div>
-                    <h2>Export Shipments</h2>
-                    <p>View and manage your export shipments.</p>
-                  </div>
-                </div>
-
-                <div className="export-toolbar">
-                  <div className="export-search">
-                    <Search size={16} />
-
-                    <input
-                      value={search}
-                      onChange={e => setSearch(e.target.value)}
-                      placeholder="Search shipment, buyer or product..."
-                    />
-                  </div>
-
-                  <span className="export-result-count">
-                    {visibleShipments.length} shipments
-                  </span>
-                </div>
-
-                <div className="export-table-wrap">
-                  <table className="export-table">
-                    <thead>
-                      <tr>
-                        <th>Shipment ID</th>
-                        <th>Buyer / Product</th>
-                        <th>Destination</th>
-                        <th>Order Value</th>
-                        <th>Transport</th>
-                        <th>Document Progress</th>
-                        <th>Status</th>
-                        <th></th>
-                      </tr>
-                    </thead>
-
-                    <tbody>
-                      {visibleShipments.map(shipment => {
-                        const progress = getProgress(shipment);
-
-                        return (
-                          <tr key={shipment.id}>
-                            <td>
-                              <strong className="export-id">
-                                {shipment.id}
-                              </strong>
-
-                              <small>
-                                {shipment.date || "Date not set"}
-                              </small>
-                            </td>
-
-                            <td>
-                              <strong>{shipment.buyer}</strong>
-
-                              <small>
-                                {shipment.product} · {shipment.quantity}
-                              </small>
-                            </td>
-
-                            <td>{shipment.country}</td>
-
-                            <td>
-                              {shipment.currency}{" "}
-                              {Number(
-                                shipment.value || 0
-                              ).toLocaleString("en-IN")}
-                            </td>
-
-                            <td>{shipment.transport}</td>
-
-                            <td>
-                              <div className="export-progress-label">
-                                {progress}%
-                              </div>
-
-                              <div className="export-progress">
-                                <span
-                                  style={{
-                                    width: `${progress}%`
-                                  }}
-                                />
-                              </div>
-                            </td>
-
-                            <td>
-                              <span
-                                className={`export-status ${
-                                  shipment.status === "In Progress"
-                                    ? "status-progress"
-                                    : "status-pending"
-                                }`}
-                              >
-                                {shipment.status}
-                              </span>
-                            </td>
-
-                            <td>
-                              <button
-                                className="export-view-btn"
-                                onClick={() => {
-                                  setSelectedId(shipment.id);
-                                  setShowShipmentDetails(true);
-                                }}
-                              >
-                                Manage
-                                <ChevronRight size={14} />
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-
-                      {visibleShipments.length === 0 && (
-                        <tr>
-                          <td colSpan="8" className="export-empty">
-                            No shipments found.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </>
-          )}
-
-          {/* SEPARATE COMPANY SETUP PAGE */}
+          {/* COMPANY SETUP */}
           {activeStage === "setup" && (
             <CompanySetup
-              shipments={shipments}
-              selectedShipmentId={selectedId}
-              onSelectShipment={setSelectedId}
-              documents={selected?.documents || {}}
-              onUpload={uploadDocument}
-              onRemove={removeDocument}
               onBack={goToOverview}
             />
           )}
 
-          {/* SEPARATE ORDERS & CONTRACTS PAGE */}
+          {/* ORDERS & CONTRACTS */}
           {activeStage === "order" && (
             <OrdersContracts
-              shipments={shipments}
-              selectedShipmentId={selectedId}
-              onSelectShipment={setSelectedId}
-              selectedShipment={selected}
-              documents={selected?.documents || {}}
-              onUpload={uploadDocument}
-              onRemove={removeDocument}
               onBack={goToOverview}
               onPrevious={() => setActiveStage("setup")}
               onNext={() => setActiveStage("preshipment")}
             />
           )}
 
-          {/* OTHER STAGE PAGES */}
-          {activeStage &&
-            activeStage !== "setup" &&
-            activeStage !== "order" && (
-            <div className="export-list-panel export-stage-page">
-
-              <div className="export-section-heading">
-                <div>
-                  <h2>{activeStageInfo?.name} Documents</h2>
-                  <p>Upload and manage documents for this stage.</p>
-                </div>
-
-                <span className="export-result-count">
-                  {selected
-                    ? `${stageCompleted}/${stageDocs.length} uploaded`
-                    : "Select shipment"}
-                </span>
-              </div>
-
-              {/* SHIPMENT SELECTOR */}
-              <div className="export-shipment-picker">
-                <label htmlFor="export-shipment-select">
-                  Select Export Shipment
-                </label>
-
-                <select
-                  id="export-shipment-select"
-                  value={selectedId}
-                  onChange={e => setSelectedId(e.target.value)}
-                >
-                  <option value="">
-                    Choose an export shipment
-                  </option>
-
-                  {shipments.map(shipment => (
-                    <option
-                      value={shipment.id}
-                      key={shipment.id}
-                    >
-                      {shipment.id} - {shipment.buyer}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {!selected && (
-                <p className="export-note">
-                  <AlertCircle size={14} />
-                  Select a shipment to view its documents.
-                </p>
-              )}
-
-              {/* SELECTED SHIPMENT DETAILS */}
-              {selected && (
-                <>
-                  <div className="export-detail-grid">
-                    <div>
-                      <span>Buyer</span>
-                      <strong>{selected.buyer}</strong>
-                    </div>
-
-                    <div>
-                      <span>Destination</span>
-                      <strong>{selected.country}</strong>
-                    </div>
-
-                    <div>
-                      <span>Product</span>
-                      <strong>{selected.product}</strong>
-                    </div>
-
-                    <div>
-                      <span>Quantity</span>
-                      <strong>{selected.quantity}</strong>
-                    </div>
-
-                    <div>
-                      <span>Order Value</span>
-                      <strong>
-                        {selected.currency}{" "}
-                        {Number(
-                          selected.value || 0
-                        ).toLocaleString("en-IN")}
-                      </strong>
-                    </div>
-
-                    <div>
-                      <span>Shipment ID</span>
-                      <strong>{selected.id}</strong>
-                    </div>
-                  </div>
-
-                  {/* DOCUMENT UPLOAD LIST */}
-                  <div className="export-documents">
-                    <div className="export-section-heading">
-                      <div>
-                        <h2>Required Documents</h2>
-                        <p>
-                          Upload the documents applicable to this shipment.
-                        </p>
-                      </div>
-                    </div>
-
-                    {stageDocs.length > 0 ? (
-                      stageDocs.map(doc => {
-                        const uploaded =
-                          selected.documents?.[doc.id];
-
-                        return (
-                          <div
-                            className="export-doc-row"
-                            key={doc.id}
-                          >
-                            <div className="export-doc-icon">
-                              <FileText size={18} />
-                            </div>
-
-                            <div className="export-doc-info">
-                              <strong>
-                                {doc.id} · {doc.name}
-                              </strong>
-
-                              <span>
-                                Prepared by: {doc.issuer}
-                              </span>
-
-                              <small>
-                                {doc.required
-                                  ? "Required Document"
-                                  : "Conditional Document"}
-                              </small>
-
-                              {uploaded && (
-                                <small>
-                                  File: {uploaded.fileName}
-                                </small>
-                              )}
-                            </div>
-
-                            {uploaded ? (
-                              <div className="export-doc-actions">
-                                <span className="export-status status-uploaded">
-                                  <CheckCircle2 size={13} />
-                                  Uploaded
-                                </span>
-
-                                <button
-                                  title="Remove document"
-                                  onClick={() => removeDocument(doc.id)}
-                                >
-                                  <Trash2 size={15} />
-                                </button>
-                              </div>
-                            ) : (
-                              <label className="export-upload-btn">
-                                <Upload size={14} />
-                                Upload
-
-                                <input
-                                  type="file"
-                                  accept=".pdf,.jpg,.jpeg,.png"
-                                  onChange={e => {
-                                    uploadDocument(
-                                      doc.id,
-                                      e.target.files?.[0]
-                                    );
-
-                                    e.target.value = "";
-                                  }}
-                                />
-                              </label>
-                            )}
-                          </div>
-                        );
-                      })
-                    ) : (
-                      <p className="export-empty">
-                        No documents apply to this stage for this shipment.
-                      </p>
-                    )}
-                  </div>
-
-                  {/* SPECIAL STAGE INFORMATION */}
-                  {activeStage === "customs" && (
-                    <p className="export-note">
-                      <AlertCircle size={14} />
-                      LEO is recorded as a Shipping Bill status, not as a separate document.
-                    </p>
-                  )}
-
-                  {activeStage === "transport" && (
-                    <p className="export-note">
-                      <AlertCircle size={14} />
-                      Upload AWB for Air transport or Ocean Bill of Lading for Sea transport.
-                    </p>
-                  )}
-                </>
-              )}
-
-              {/* PREVIOUS AND NEXT STAGE */}
-              <div className="export-stage-footer">
-                <button
-                  className="export-outline-btn"
-                  onClick={() => {
-                    const index = stages.findIndex(
-                      stage => stage.id === activeStage
-                    );
-
-                    if (index > 0) {
-                      setActiveStage(stages[index - 1].id);
-                    } else {
-                      goToOverview();
-                    }
-                  }}
-                >
-                  <ArrowLeft size={15} />
-                  Previous
-                </button>
-
-                <button
-                  className="export-primary-btn"
-                  onClick={() => {
-                    const index = stages.findIndex(
-                      stage => stage.id === activeStage
-                    );
-
-                    if (index < stages.length - 1) {
-                      setActiveStage(stages[index + 1].id);
-                    } else {
-                      goToOverview();
-                    }
-                  }}
-                >
-                  {activeStage === "payment"
-                    ? "Finish"
-                    : "Next Stage"}
-
-                  <ArrowRight size={15} />
-                </button>
-              </div>
-            </div>
+          {/* PRE-SHIPMENT */}
+          {activeStage === "preshipment" && (
+            <PreShipment
+              onBack={goToOverview}
+              onPrevious={() => setActiveStage("order")}
+              onNext={() => setActiveStage("customs")}
+            />
           )}
 
+          {/* CUSTOMS CLEARANCE */}
+          {activeStage === "customs" && (
+            <CustomsClearance
+              onBack={goToOverview}
+              onPrevious={() => setActiveStage("preshipment")}
+              onNext={() => setActiveStage("transport")}
+            />
+          )}
+
+          {/* TRANSPORTATION */}
+          {activeStage === "transport" && (
+            <Transportation
+              onBack={goToOverview}
+              onPrevious={() => setActiveStage("customs")}
+              onNext={() => setActiveStage("payment")}
+            />
+          )}
+
+          {/* PAYMENT & CLOSING */}
+          {activeStage === "payment" && (
+            <PaymentClosing
+              onBack={goToOverview}
+              onPrevious={() => setActiveStage("transport")}
+              onFinish={goToOverview}
+            />
+          )}
+
+        </>
+
+      ) : (
+
+        /* ---------------------------------------- */
+        /* EXPORT OVERVIEW */
+        /* ---------------------------------------- */
+
+        <div className="export-page">
+
+          {/* HEADER */}
+          <div className="export-header">
+            <div>
+              <div className="export-breadcrumb">
+                TradeFlow
+                <ChevronRight size={13} />
+                Export
+              </div>
+
+              <h1>Export Management</h1>
+
+              <p>
+                Manage export orders, documents, customs clearance and payments.
+              </p>
+            </div>
+
+            <div className="export-header-actions">
+              <button
+                className="export-primary-btn"
+                onClick={() => setShowCreate(true)}
+              >
+                <Plus size={17} />
+                Create Export
+              </button>
+            </div>
+          </div>
+
+          {/* -------------------------------------- */}
+          {/* STATISTICS */}
+          {/* -------------------------------------- */}
+
+          <div className="export-stat-grid">
+
+            {[
+              {
+                label: "Total Exports",
+                value: shipments.length,
+                icon: Package
+              },
+              {
+                label: "In Progress",
+                value: shipments.filter(
+                  s => s.status === "In Progress"
+                ).length,
+                icon: Clock
+              },
+              {
+                label: "Pending Documents",
+                value: shipments.filter(
+                  s => s.status === "Pending Documents"
+                ).length,
+                icon: FileText
+              },
+              {
+                label: "Completed Documents",
+                value: shipments.reduce(
+                  (sum, shipment) =>
+                    sum +
+                    Object.values(
+                      shipment.documents || {}
+                    ).filter(
+                      doc => doc.status === "Uploaded"
+                    ).length,
+                  0
+                ),
+                icon: CheckCircle2
+              }
+            ].map(stat => {
+              const Icon = stat.icon;
+
+              return (
+                <div
+                  className="export-stat-card"
+                  key={stat.label}
+                >
+                  <div className="export-stat-icon">
+                    <Icon size={19} />
+                  </div>
+
+                  <div>
+                    <span>{stat.label}</span>
+                    <strong>{stat.value}</strong>
+                  </div>
+                </div>
+              );
+            })}
+
+          </div>
+
+          {/* -------------------------------------- */}
+          {/* EXPORT WORKFLOW */}
+          {/* -------------------------------------- */}
+
+          <div className="export-workflow">
+
+            <div className="export-section-heading">
+              <div>
+                <h2>Export Workflow</h2>
+                <p>
+                  Select a stage to open its separate documentation page.
+                </p>
+              </div>
+            </div>
+
+            <div className="export-stage-grid">
+
+              {stages.map((stage, index) => {
+                const Icon = stage.icon;
+
+                return (
+                  <button
+                    key={stage.id}
+                    className="export-stage-card"
+                    onClick={() => openStage(stage.id)}
+                  >
+                    <div className="export-stage-top">
+                      <span className="export-stage-number">
+                        0{index + 1}
+                      </span>
+
+                      <Icon size={20} />
+                    </div>
+
+                    <strong>{stage.name}</strong>
+
+                    <span>{stage.range}</span>
+
+                    <small className="export-stage-open">
+                      Open Page
+                      <ArrowRight size={14} />
+                    </small>
+                  </button>
+                );
+              })}
+
+            </div>
+          </div>
+
+          {/* -------------------------------------- */}
+          {/* SHIPMENT LIST */}
+          {/* -------------------------------------- */}
+
+          <div className="export-list-panel">
+
+            <div className="export-section-heading">
+              <div>
+                <h2>Export Shipments</h2>
+                <p>
+                  View and manage your export shipments.
+                </p>
+              </div>
+            </div>
+
+            {/* SEARCH */}
+            <div className="export-toolbar">
+
+              <div className="export-search">
+                <Search size={16} />
+
+                <input
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                  placeholder="Search shipment, buyer or product..."
+                />
+              </div>
+
+              <span className="export-result-count">
+                {visibleShipments.length} shipments
+              </span>
+
+            </div>
+
+            {/* TABLE */}
+            <div className="export-table-wrap">
+
+              <table className="export-table">
+
+                <thead>
+                  <tr>
+                    <th>Shipment ID</th>
+                    <th>Buyer / Product</th>
+                    <th>Destination</th>
+                    <th>Order Value</th>
+                    <th>Transport</th>
+                    <th>Document Progress</th>
+                    <th>Status</th>
+                    <th></th>
+                  </tr>
+                </thead>
+
+                <tbody>
+
+                  {visibleShipments.map(shipment => {
+                    const progress = getProgress(shipment);
+
+                    return (
+                      <tr key={shipment.id}>
+
+                        <td>
+                          <strong className="export-id">
+                            {shipment.id}
+                          </strong>
+
+                          <small>
+                            {shipment.date || "Date not set"}
+                          </small>
+                        </td>
+
+                        <td>
+                          <strong>{shipment.buyer}</strong>
+
+                          <small>
+                            {shipment.product} · {shipment.quantity}
+                          </small>
+                        </td>
+
+                        <td>{shipment.country}</td>
+
+                        <td>
+                          {shipment.currency}{" "}
+                          {Number(
+                            shipment.value || 0
+                          ).toLocaleString("en-IN")}
+                        </td>
+
+                        <td>{shipment.transport}</td>
+
+                        <td>
+                          <div className="export-progress-label">
+                            {progress}%
+                          </div>
+
+                          <div className="export-progress">
+                            <span
+                              style={{
+                                width: `${progress}%`
+                              }}
+                            />
+                          </div>
+                        </td>
+
+                        <td>
+                          <span
+                            className={`export-status ${
+                              shipment.status === "In Progress"
+                                ? "status-progress"
+                                : "status-pending"
+                            }`}
+                          >
+                            {shipment.status}
+                          </span>
+                        </td>
+
+                        <td>
+                          <button
+                            className="export-view-btn"
+                            onClick={() => {
+                              setSelectedId(shipment.id);
+                              setShowShipmentDetails(true);
+                            }}
+                          >
+                            Manage
+                            <ChevronRight size={14} />
+                          </button>
+                        </td>
+
+                      </tr>
+                    );
+                  })}
+
+                  {visibleShipments.length === 0 && (
+                    <tr>
+                      <td colSpan="8" className="export-empty">
+                        No shipments found.
+                      </td>
+                    </tr>
+                  )}
+
+                </tbody>
+              </table>
+
+            </div>
+          </div>
+
+          {/* -------------------------------------- */}
           {/* CREATE EXPORT MODAL */}
+          {/* -------------------------------------- */}
+
           {showCreate && (
+
             <div
               className="export-modal-backdrop"
               onMouseDown={e => {
@@ -1071,11 +827,15 @@ export default function Export({ initialStage = null }) {
                 }
               }}
             >
+
               <form
                 className="export-modal"
                 onSubmit={createShipment}
               >
+
+                {/* MODAL HEADER */}
                 <div className="export-modal-heading">
+
                   <div>
                     <h2>Create Export Shipment</h2>
                     <p>
@@ -1089,17 +849,20 @@ export default function Export({ initialStage = null }) {
                   >
                     <X size={19} />
                   </button>
+
                 </div>
 
                 {/* BUYER DETAILS */}
                 <div className="export-form-section">
                   <h3>Buyer / Client Details</h3>
+
                   <p>
                     These details will automatically appear on the Clients page.
                   </p>
                 </div>
 
                 <div className="export-form-grid">
+
                   <label>
                     Buyer / Company Name *
                     <input
@@ -1176,6 +939,7 @@ export default function Export({ initialStage = null }) {
                       placeholder="Enter country"
                     />
                   </label>
+
                 </div>
 
                 {/* SHIPMENT DETAILS */}
@@ -1187,6 +951,7 @@ export default function Export({ initialStage = null }) {
                 </div>
 
                 <div className="export-form-grid">
+
                   <label>
                     Product Name *
                     <input
@@ -1298,10 +1063,12 @@ export default function Export({ initialStage = null }) {
                       }
                     />
                   </label>
+
                 </div>
 
                 {/* ADDITIONAL REQUIREMENTS */}
                 <div className="export-conditions">
+
                   <strong>Additional Requirements</strong>
 
                   <label>
@@ -1339,7 +1106,10 @@ export default function Export({ initialStage = null }) {
                       onChange={e =>
                         setForm({
                           ...form,
-                          insurance: e.target.checked
+                          insurance: e.target.checked,
+                          insuranceByExporter: e.target.checked
+                            ? form.insuranceByExporter
+                            : false
                         })
                       }
                     />
@@ -1361,10 +1131,12 @@ export default function Export({ initialStage = null }) {
                       Exporter Arranges Insurance
                     </label>
                   )}
+
                 </div>
 
-                {/* FOOTER */}
+                {/* MODAL FOOTER */}
                 <div className="export-modal-footer">
+
                   <button
                     type="button"
                     className="export-outline-btn"
@@ -1380,9 +1152,12 @@ export default function Export({ initialStage = null }) {
                     <Plus size={16} />
                     Create Shipment
                   </button>
+
                 </div>
+
               </form>
             </div>
+
           )}
 
         </div>
