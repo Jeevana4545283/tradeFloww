@@ -28,13 +28,15 @@ import {
   ChevronRight
 } from "lucide-react";
 
-import Export from "./components/Export.jsx";
-import Import from "./components/Import.jsx";
-
+import Export from "./components/Export/Export.jsx";
+import Import from "./components/Import/Import.jsx";
+import Clients from "./components/Clients/Clients.jsx";
 const navigation = [
+  
   { name: "Dashboard", icon: LayoutDashboard },
   { name: "Export", icon: FileOutput },
   { name: "Import", icon: FileInput },
+  { name: "Clients", icon: Users },
   { name: "Shipments", icon: Ship },
   { name: "Finance", icon: Wallet },
   { name: "Products", icon: Package },
@@ -627,7 +629,7 @@ export default function App() {
                       <span>Import</span>
                       <span className="nav-count">I</span>
                     </button>
-
+                    
                     <button
                       className="export-nav-toggle"
                       onClick={() => setImportExpanded(!importExpanded)}
@@ -773,6 +775,9 @@ export default function App() {
 
           ) : activePage === "Import" ? (
             <Import initialStage={importStage} />
+            
+          ) : activePage === "Clients" ? (
+            <Clients />
 
           ) : (
             <PlaceholderPage

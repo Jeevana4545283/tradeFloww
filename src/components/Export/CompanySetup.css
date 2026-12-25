@@ -1,0 +1,359 @@
+
+.company-setup-page {
+  padding: 28px 32px;
+  background: #f5f8f8;
+  min-height: 100vh;
+  color: #253536;
+  font-family: inherit;
+}
+
+/* Header */
+
+.company-setup-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 26px;
+}
+
+.company-back-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  color: #087e7a;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+  margin-bottom: 24px;
+}
+
+.company-eyebrow,
+.company-section-label {
+  display: block;
+  color: #829191;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  margin-bottom: 8px;
+}
+
+.company-setup-header h1 {
+  font-size: 27px;
+  font-weight: 650;
+  color: #243637;
+  margin: 0 0 8px;
+}
+
+.company-setup-header p {
+  font-size: 13px;
+  color: #788888;
+  margin: 0;
+  line-height: 1.6;
+}
+
+.company-header-icon {
+  width: 54px;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #e5f3f1;
+  color: #087e7a;
+  border: 1px solid #d5eae7;
+  border-radius: 10px;
+}
+
+/* Progress card */
+
+.company-progress-card,
+.company-shipment-card {
+  background: #ffffff;
+  border: 1px solid #e6eded;
+  border-radius: 9px;
+  padding: 23px 25px;
+  margin-bottom: 20px;
+}
+
+.company-progress-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.company-progress-top h2,
+.company-card-heading h2,
+.company-documents-heading h2 {
+  font-size: 16px;
+  font-weight: 650;
+  color: #293c3d;
+  margin: 0 0 6px;
+}
+
+.company-progress-top p,
+.company-card-heading p,
+.company-documents-heading p {
+  color: #849191;
+  font-size: 12px;
+  margin: 0;
+}
+
+.company-progress-number {
+  font-size: 25px;
+  font-weight: 700;
+  color: #087e7a;
+}
+
+.company-progress-track {
+  height: 7px;
+  width: 100%;
+  background: #edf2f2;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.company-progress-fill {
+  height: 100%;
+  background: #087e7a;
+  border-radius: 10px;
+  transition: width 0.3s ease;
+}
+
+/* Shipment selection */
+
+.company-card-heading {
+  margin-bottom: 18px;
+}
+
+.company-shipment-select {
+  width: 100%;
+  max-width: 470px;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid #dce5e5;
+  border-radius: 6px;
+  outline: none;
+  background: #ffffff;
+  color: #354849;
+  font-size: 13px;
+}
+
+.company-shipment-select:focus {
+  border-color: #087e7a;
+}
+
+.company-shipment-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 22px;
+  padding: 20px;
+  margin-top: 20px;
+  background: #f8fafa;
+  border: 1px solid #edf1f1;
+  border-radius: 7px;
+}
+
+.company-shipment-summary div {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.company-shipment-summary span {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  color: #91a0a0;
+}
+
+.company-shipment-summary strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: #354849;
+  overflow-wrap: anywhere;
+}
+
+/* Documents */
+
+.company-documents-section {
+  margin-top: 27px;
+}
+
+.company-documents-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 17px;
+}
+
+.company-required-tag {
+  padding: 6px 11px;
+  background: #e9f4f2;
+  color: #087e7a;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.company-document-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.company-document-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 19px 21px;
+  background: #ffffff;
+  border: 1px solid #e6eded;
+  border-radius: 8px;
+  transition: border-color 0.2s ease;
+}
+
+.company-document-card:hover {
+  border-color: #b8d9d5;
+}
+
+.company-document-icon {
+  width: 43px;
+  height: 43px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #edf6f5;
+  color: #087e7a;
+  border-radius: 7px;
+}
+
+.company-document-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.company-document-code {
+  display: inline-block;
+  color: #087e7a;
+  font-size: 10px;
+  font-weight: 700;
+  margin-bottom: 5px;
+}
+
+.company-document-info h3 {
+  color: #354849;
+  font-size: 14px;
+  font-weight: 650;
+  margin: 0 0 5px;
+}
+
+.company-document-info p {
+  color: #899797;
+  font-size: 12px;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.company-uploaded-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #16836d;
+  font-size: 11px;
+  margin-top: 9px;
+  overflow-wrap: anywhere;
+}
+
+.company-document-action {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  flex-shrink: 0;
+}
+
+.company-uploaded-status,
+.company-pending-status {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.company-uploaded-status {
+  color: #16836d;
+}
+
+.company-pending-status {
+  color: #a58a4b;
+}
+
+.company-upload-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 15px;
+  background: #087e7a;
+  color: #ffffff;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.company-upload-button:hover {
+  background: #066b67;
+}
+
+.company-remove-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  background: #fff4f3;
+  color: #c65c54;
+  border: 1px solid #f4dfdd;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+/* Responsive */
+
+@media (max-width: 850px) {
+  .company-shipment-summary {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .company-setup-page {
+    padding: 20px 15px;
+  }
+
+  .company-shipment-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .company-document-card {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .company-document-action {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .company-documents-heading {
+    align-items: flex-start;
+    gap: 10px;
+  }
+}

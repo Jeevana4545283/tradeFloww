@@ -1,8 +1,7 @@
-
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
 /* =========================================
-   1. GLOBAL STYLES
+1. GLOBAL STYLES
 ========================================= */
 
 :root {
@@ -63,7 +62,7 @@ a {
 }
 
 /* =========================================
-   2. APP LAYOUT
+2. APP LAYOUT
 ========================================= */
 
 .app-shell {
@@ -86,7 +85,7 @@ a {
 }
 
 /* =========================================
-   3. SIDEBAR
+3. SIDEBAR
 ========================================= */
 
 .sidebar {
@@ -240,7 +239,7 @@ a {
 }
 
 /* =========================================
-   4. TOPBAR
+4. TOPBAR
 ========================================= */
 
 .topbar {
@@ -341,7 +340,7 @@ a {
 }
 
 /* =========================================
-   5. DASHBOARD HEADER
+5. DASHBOARD HEADER
 ========================================= */
 
 .dashboard-page {
@@ -392,7 +391,7 @@ a {
 }
 
 /* =========================================
-   6. WELCOME BANNER
+6. WELCOME BANNER
 ========================================= */
 
 .welcome-banner {
@@ -492,7 +491,7 @@ a {
 }
 
 /* =========================================
-   7. DASHBOARD STAT CARDS
+7. DASHBOARD STAT CARDS
 ========================================= */
 
 .section-heading {
@@ -586,7 +585,7 @@ a {
 }
 
 /* =========================================
-   8. DASHBOARD PANELS
+8. DASHBOARD PANELS
 ========================================= */
 
 .dashboard-content-grid {
@@ -906,7 +905,7 @@ a {
 .track-orange { background: #e5a456; }
 
 /* =========================================
-   9. EXPORT / IMPORT SIDEBAR SUBMENUS
+9. EXPORT / IMPORT SIDEBAR SUBMENUS
 ========================================= */
 
 .export-nav-group {
@@ -1016,7 +1015,7 @@ a {
 }
 
 /* =========================================
-   10. EXPORT / IMPORT MODULE COMMON
+10. EXPORT / IMPORT MODULE COMMON
 ========================================= */
 
 .export-page,
@@ -1095,7 +1094,7 @@ a {
 }
 
 /* =========================================
-   11. EXPORT / IMPORT STAT CARDS
+11. EXPORT / IMPORT STAT CARDS
 ========================================= */
 
 .export-stat-grid,
@@ -1154,7 +1153,7 @@ a {
 }
 
 /* =========================================
-   12. EXPORT / IMPORT SECTION HEADINGS
+12. EXPORT / IMPORT SECTION HEADINGS
 ========================================= */
 
 .export-section-heading {
@@ -1182,7 +1181,7 @@ a {
 }
 
 /* =========================================
-   13. WORKFLOW STAGE CARDS
+13. WORKFLOW STAGE CARDS
 ========================================= */
 
 .export-stage-grid {
@@ -1268,10 +1267,9 @@ a {
 }
 
 /* =========================================
-   14. SHIPMENT TABLE
+14. SHIPMENT TABLE
 ========================================= */
 
-.export-table-section,
 .export-table-section,
 .export-list-panel {
   background: white;
@@ -1281,7 +1279,6 @@ a {
   margin-bottom: 25px;
 }
 
-.export-table-header,
 .export-table-header {
   padding: 18px 19px;
   display: flex;
@@ -1390,7 +1387,7 @@ a {
 }
 
 /* =========================================
-   15. EXPORT / IMPORT DETAIL PAGE
+15. EXPORT / IMPORT DETAIL PAGE
 ========================================= */
 
 .export-stage-detail-card {
@@ -1461,7 +1458,7 @@ a {
 }
 
 /* =========================================
-   16. DOCUMENT UPLOAD
+16. DOCUMENT UPLOAD
 ========================================= */
 
 .export-document-heading {
@@ -1611,14 +1608,16 @@ a {
 }
 
 /* =========================================
-   17. CREATE SHIPMENT MODAL
+17. CREATE SHIPMENT MODAL
 ========================================= */
 
-.export-modal-overlay {
+.export-modal-overlay,
+.export-modal-backdrop {
   position: fixed;
   inset: 0;
-  background: #132b31a6;
-  z-index: 500;
+  background: rgba(19, 43, 49, 0.55);
+  backdrop-filter: blur(4px);
+  z-index: 1000;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1628,75 +1627,112 @@ a {
 
 .export-modal {
   width: 100%;
-  max-width: 570px;
+  max-width: 620px;
   max-height: 90vh;
   overflow-y: auto;
-  background: white;
-  border-radius: 12px;
-  padding: 23px;
-  box-shadow: 0 20px 60px #102b2b30;
+  background: #ffffff;
+  border-radius: 14px;
+  padding: 26px 28px;
+  box-shadow: 0 24px 60px rgba(16, 43, 43, 0.22);
+  border: 1px solid var(--border);
+  animation: modalFadeIn 0.2s ease-out;
 }
 
-.export-modal-header {
+@keyframes modalFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.export-modal-header,
+.export-modal-heading {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  margin-bottom: 23px;
+  gap: 16px;
+  padding-bottom: 18px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--border);
 }
 
-.export-modal-header h2 {
-  font-size: 17px;
-  color: #253b43;
+.export-modal-header h2,
+.export-modal-heading h2 {
+  font-size: 19px;
+  font-weight: 700;
+  color: #19343b;
+  margin: 0 0 4px;
 }
 
-.export-modal-header p {
-  color: #92a0a5;
-  font-size: 10px;
-  margin-top: 6px;
+.export-modal-header p,
+.export-modal-heading p {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0;
 }
 
-.export-modal-header button {
-  border: none;
-  background: #f2f5f5;
-  color: #65767d;
-  width: 30px;
-  height: 30px;
-  border-radius: 6px;
+.export-modal-header button,
+.export-modal-heading button {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #f8fafb;
+  color: #5a6d74;
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
+  transition: 0.2s;
+}
+
+.export-modal-header button:hover,
+.export-modal-heading button:hover {
+  background: #eef3f4;
+  color: #19343b;
 }
 
 .export-form-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 18px;
 }
 
 .export-form-grid label {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  font-size: 10px;
+  gap: 7px;
+  font-size: 12px;
   font-weight: 600;
-  color: #596c73;
+  color: #3a5057;
 }
 
 .export-form-grid input,
 .export-form-grid select {
-  height: 39px;
-  border: 1px solid #dfe7e9;
-  border-radius: 6px;
-  padding: 0 10px;
-  background: white;
-  color: #40565e;
-  font-size: 10px;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid #d9e3e6;
+  border-radius: 8px;
+  background: #f9fbfb;
+  color: #21373f;
+  font-size: 13px;
   width: 100%;
+  transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
 }
 
 .export-form-grid input:focus,
 .export-form-grid select:focus {
+  background: #ffffff;
   border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(8, 126, 122, 0.12);
+}
+
+.export-form-grid input::placeholder {
+  color: #9aa8ad;
 }
 
 .export-checkbox-label {
@@ -1705,24 +1741,62 @@ a {
   gap: 9px;
   margin-top: 19px;
   color: #60747b;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .export-checkbox-label input {
   accent-color: var(--primary);
 }
 
+.export-conditions {
+  margin-top: 22px;
+  padding: 16px 18px;
+  background: #f8fafb;
+  border: 1px solid #e6ecef;
+  border-radius: 10px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+
+.export-conditions > strong {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  font-weight: 700;
+  color: #263f45;
+  margin-bottom: 2px;
+}
+
+.export-conditions label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #4a5e65;
+  cursor: pointer;
+}
+
+.export-conditions input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
 .export-modal-footer {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
   gap: 10px;
-  margin-top: 25px;
-  padding-top: 17px;
+  margin-top: 24px;
+  padding-top: 18px;
   border-top: 1px solid var(--border);
 }
 
 /* =========================================
-   18. PLACEHOLDER PAGES
+18. PLACEHOLDER PAGES
 ========================================= */
 
 .placeholder-page {
@@ -1793,7 +1867,7 @@ a {
 }
 
 /* =========================================
-   19. FOOTER
+19. FOOTER
 ========================================= */
 
 .app-footer {
@@ -1813,7 +1887,7 @@ a {
 }
 
 /* =========================================
-   20. MOBILE NAVIGATION
+20. MOBILE NAVIGATION
 ========================================= */
 
 .mobile-menu,
@@ -1823,7 +1897,7 @@ a {
 }
 
 /* =========================================
-   21. RESPONSIVE DESIGN
+21. RESPONSIVE DESIGN
 ========================================= */
 
 @media (max-width: 1100px) {
@@ -2040,8 +2114,21 @@ a {
     font-size: 9px;
   }
 
-  .export-form-grid {
+  .export-form-grid,
+  .export-conditions {
     grid-template-columns: 1fr;
+  }
+
+  .export-modal {
+    padding: 20px;
+  }
+
+  .export-modal-footer {
+    flex-direction: column-reverse;
+  }
+
+  .export-modal-footer button {
+    width: 100%;
   }
 
   .export-stage-navigation {
@@ -2839,4 +2926,3 @@ a {
     flex-direction: row;
   }
 }
-

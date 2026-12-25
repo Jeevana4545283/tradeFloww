@@ -6,7 +6,8 @@ import {
   Clock, AlertCircle, X, Trash2, ChevronRight,
   ArrowLeft, ArrowRight, Plane, CircleDollarSign
 } from "lucide-react";
-import "../../src/index.css";
+import "../../index.css";
+
 
 const stages = [
   { id: "setup", name: "Company Setup", range: "I01–I04", icon: Building2 },

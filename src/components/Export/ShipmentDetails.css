@@ -1,0 +1,251 @@
+
+.shipment-details-page {
+  padding: 28px 32px;
+  background: #f5f8f8;
+  min-height: 100vh;
+  color: #263536;
+}
+
+.shipment-details-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 30px;
+}
+
+.back-button,
+.edit-shipment-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 15px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.back-button {
+  background: #ffffff;
+  border: 1px solid #dfe7e7;
+  color: #526363;
+}
+
+.back-button:hover {
+  background: #edf4f3;
+}
+
+.edit-shipment-button {
+  background: #087e7a;
+  border: 1px solid #087e7a;
+  color: #ffffff;
+}
+
+.edit-shipment-button:hover {
+  background: #066966;
+}
+
+.shipment-title-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 24px;
+}
+
+.page-eyebrow {
+  color: #087e7a;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+}
+
+.shipment-title-section h1 {
+  margin: 8px 0;
+  font-size: 27px;
+  font-weight: 650;
+  color: #263536;
+}
+
+.shipment-title-section p {
+  margin: 0;
+  color: #7b8989;
+  font-size: 13px;
+}
+
+.shipment-status {
+  padding: 8px 13px;
+  border-radius: 5px;
+  background: #fff4dc;
+  color: #a66a0b;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.shipment-id-card {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  background: #ffffff;
+  border: 1px solid #e5ebeb;
+  border-radius: 8px;
+  padding: 20px 22px;
+  margin-bottom: 22px;
+}
+
+.shipment-id-icon {
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #e8f5f3;
+  color: #087e7a;
+  border-radius: 7px;
+}
+
+.shipment-id-card span {
+  display: block;
+  color: #899494;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+}
+
+.shipment-id-card h2 {
+  margin: 5px 0 0;
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.shipment-id-date {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #758282;
+  font-size: 12px;
+}
+
+.shipment-info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.shipment-info-card {
+  background: #ffffff;
+  border: 1px solid #e5ebeb;
+  border-radius: 8px;
+  padding: 22px;
+  min-width: 0;
+}
+
+.shipment-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 17px;
+  margin-bottom: 7px;
+  border-bottom: 1px solid #edf0f0;
+  color: #087e7a;
+}
+
+.shipment-card-heading h3 {
+  margin: 0;
+  color: #344343;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.shipment-info-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 12px 0;
+  border-bottom: 1px solid #f0f2f2;
+}
+
+.shipment-info-row:last-child {
+  border-bottom: none;
+}
+
+.shipment-info-row span {
+  color: #849090;
+  font-size: 12px;
+}
+
+.shipment-info-row strong {
+  color: #344343;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.document-summary-number {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 20px 0;
+}
+
+.document-summary-number strong {
+  font-size: 30px;
+  color: #087e7a;
+}
+
+.document-summary-number span {
+  color: #718080;
+  font-size: 12px;
+}
+
+.shipment-document-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 15px;
+  padding: 12px;
+  background: #f5f8f8;
+  border-radius: 5px;
+  color: #718080;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.shipment-document-note svg {
+  flex-shrink: 0;
+  color: #087e7a;
+}
+
+@media (max-width: 850px) {
+  .shipment-info-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .shipment-details-page {
+    padding: 22px 18px;
+  }
+}
+
+@media (max-width: 550px) {
+  .shipment-title-section {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 15px;
+  }
+
+  .shipment-id-card {
+    flex-wrap: wrap;
+  }
+
+  .shipment-id-date {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .shipment-info-card {
+    padding: 17px;
+  }
+}
