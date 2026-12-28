@@ -6,14 +6,21 @@
   background: #f7f9fa;
   color: #26343d;
   font-family: inherit;
+  box-sizing: border-box;
 }
+
+.transport-page * {
+  box-sizing: border-box;
+}
+
+/* Header */
 
 .transport-header {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
   gap: 24px;
-  margin-bottom: 28px;
+  margin-bottom: 26px;
 }
 
 .transport-back-btn {
@@ -21,7 +28,7 @@
   align-items: center;
   gap: 8px;
   padding: 8px 0;
-  margin-bottom: 22px;
+  margin-bottom: 20px;
   border: none;
   background: transparent;
   color: #52636d;
@@ -62,8 +69,7 @@
 
 .transport-progress-info strong {
   display: block;
-  margin-bottom: 10px;
-  color: #34454e;
+  margin-bottom: 9px;
   font-size: 12px;
 }
 
@@ -82,18 +88,25 @@
   transition: width 0.25s ease;
 }
 
+/* Main Layout */
+
 .transport-layout {
   display: grid;
-  grid-template-columns: 270px minmax(0, 1fr);
+  grid-template-columns: 250px minmax(0, 1fr);
   gap: 22px;
   align-items: start;
 }
 
-.transport-sidebar {
-  padding: 17px 13px;
+.transport-sidebar,
+.transport-form-card,
+.shipment-overview-card {
   background: #ffffff;
   border: 1px solid #e7ecee;
-  border-radius: 8px;
+  border-radius: 9px;
+}
+
+.transport-sidebar {
+  padding: 17px 13px;
 }
 
 .transport-sidebar-heading {
@@ -128,11 +141,7 @@
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
-  cursor: pointer;
-}
-
-.transport-document-tab:hover {
-  background: #f5f9f8;
+  cursor: default;
 }
 
 .transport-document-tab.active {
@@ -141,18 +150,13 @@
 }
 
 .transport-tab-icon {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 6px;
-  background: #f1f4f5;
-  color: #6c7c84;
-}
-
-.transport-document-tab.active .transport-tab-icon {
   background: #dcefeb;
   color: #087f77;
 }
@@ -172,14 +176,10 @@
 }
 
 .transport-tab-text strong {
-  color: #42515a;
-  font-size: 12px;
-  font-weight: 550;
-  line-height: 1.4;
-}
-
-.transport-document-tab.active .transport-tab-text strong {
   color: #087b74;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 .transport-tab-check {
@@ -187,38 +187,37 @@
   color: #07877e;
 }
 
+/* Form Card */
+
 .transport-form-card {
   min-width: 0;
-  padding: 26px 28px;
-  background: #ffffff;
-  border: 1px solid #e7ecee;
-  border-radius: 8px;
+  padding: 26px 30px;
 }
 
 .transport-form-heading {
   display: flex;
   align-items: flex-start;
-  gap: 14px;
-  padding-bottom: 23px;
-  margin-bottom: 24px;
+  gap: 15px;
+  padding-bottom: 22px;
+  margin-bottom: 22px;
   border-bottom: 1px solid #edf0f1;
 }
 
 .transport-heading-icon {
-  width: 43px;
-  height: 43px;
+  width: 44px;
+  height: 44px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 7px;
+  border-radius: 8px;
   background: #edf7f5;
   color: #087f77;
 }
 
 .transport-form-heading span {
   display: block;
-  margin-bottom: 5px;
+  margin-bottom: 6px;
   color: #07847d;
   font-size: 10px;
   font-weight: 700;
@@ -228,21 +227,95 @@
 .transport-form-heading h3 {
   margin: 0;
   color: #24343d;
-  font-size: 18px;
+  font-size: 19px;
   font-weight: 650;
 }
 
 .transport-form-heading p {
-  margin: 6px 0 0;
+  margin: 7px 0 0;
   color: #849198;
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.6;
 }
+
+/* Tabs */
+
+.transport-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid #e7ecee;
+}
+
+.transport-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 13px 16px;
+  margin-bottom: -1px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: #64748b;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.transport-tabs button:hover {
+  color: #087f77;
+  background: #f7fbfa;
+}
+
+.transport-tabs button.active {
+  color: #087f77;
+  border-bottom-color: #087f77;
+  background: transparent;
+}
+
+/* Instruction Note */
+
+.transport-instruction-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 15px 17px;
+  margin-bottom: 22px;
+  border: 1px solid #dcebef;
+  border-radius: 7px;
+  background: #f5fafb;
+  color: #087f77;
+}
+
+.transport-instruction-note > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.transport-instruction-note strong {
+  display: block;
+  margin-bottom: 5px;
+  color: #263746;
+  font-size: 13px;
+}
+
+.transport-instruction-note p {
+  margin: 0;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* Form Fields */
 
 .transport-fields-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 21px 22px;
+  gap: 19px 22px;
 }
 
 .transport-field {
@@ -273,13 +346,12 @@
   min-height: 42px;
   padding: 10px 12px;
   border: 1px solid #dfe6e8;
-  border-radius: 5px;
+  border-radius: 6px;
   outline: none;
   background: #ffffff;
   color: #34434c;
   font-family: inherit;
   font-size: 12px;
-  transition: border-color 0.2s, box-shadow 0.2s;
 }
 
 .transport-field input:focus,
@@ -299,15 +371,17 @@
   resize: vertical;
 }
 
+/* Upload */
+
 .transport-attachment-section {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 14px;
   padding: 17px;
-  margin-top: 25px;
+  margin-bottom: 22px;
   border: 1px dashed #d6e1e3;
-  border-radius: 6px;
+  border-radius: 7px;
   background: #fafcfc;
 }
 
@@ -318,13 +392,14 @@
 
 .transport-attachment-section strong {
   color: #394a53;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .transport-attachment-section p {
   margin: 5px 0 0;
   color: #89969c;
   font-size: 11px;
+  line-height: 1.5;
 }
 
 .transport-upload-btn {
@@ -332,12 +407,12 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  padding: 9px 13px;
+  padding: 10px 14px;
   border: 1px solid #dce5e6;
-  border-radius: 5px;
+  border-radius: 6px;
   background: #ffffff;
   color: #53656d;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -357,18 +432,20 @@
   gap: 7px;
   width: 100%;
   color: #087f77;
-  font-size: 11px;
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
+
+/* Messages and Actions */
 
 .transport-success-message {
   display: flex;
   align-items: center;
   gap: 9px;
   padding: 11px 13px;
-  margin-top: 22px;
+  margin-top: 20px;
   border: 1px solid #d7eee5;
-  border-radius: 5px;
+  border-radius: 6px;
   background: #f0faf5;
   color: #27805e;
   font-size: 12px;
@@ -379,8 +456,8 @@
   justify-content: space-between;
   align-items: center;
   gap: 14px;
-  padding-top: 23px;
-  margin-top: 24px;
+  padding-top: 20px;
+  margin-top: 22px;
   border-top: 1px solid #edf0f1;
 }
 
@@ -400,7 +477,7 @@
   min-height: 40px;
   padding: 0 18px;
   border: 1px solid #087f77;
-  border-radius: 5px;
+  border-radius: 6px;
   background: #087f77;
   color: #ffffff;
   font-family: inherit;
@@ -412,6 +489,13 @@
 .transport-save-btn:hover {
   background: #066b65;
 }
+
+.transport-save-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Footer Navigation */
 
 .transport-footer {
   display: flex;
@@ -431,7 +515,7 @@
   min-height: 40px;
   padding: 0 15px;
   border: 1px solid #dce4e6;
-  border-radius: 5px;
+  border-radius: 6px;
   background: #ffffff;
   color: #52636c;
   font-family: inherit;
@@ -455,9 +539,99 @@
   color: #ffffff;
 }
 
+/* Shipment Overview */
+
+.shipment-overview-card {
+  padding: 28px;
+}
+
+.shipment-overview-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 15px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid #edf0f1;
+}
+
+.shipment-overview-heading span {
+  display: block;
+  margin-bottom: 6px;
+  color: #07847d;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+}
+
+.shipment-overview-heading h3 {
+  margin: 0;
+  color: #24343d;
+  font-size: 19px;
+}
+
+.shipment-overview-heading p {
+  margin: 7px 0 0;
+  color: #849198;
+  font-size: 12px;
+}
+
+.shipment-details-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+  padding: 25px 0;
+}
+
+.shipment-details-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.shipment-details-grid span {
+  color: #87949b;
+  font-size: 11px;
+}
+
+.shipment-details-grid strong {
+  color: #34454e;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.shipment-document-section {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  padding: 22px;
+  border: 1px solid #dcebea;
+  border-radius: 7px;
+  background: #f5faf9;
+}
+
+.shipment-document-section > div {
+  min-width: 0;
+}
+
+.shipment-document-section h3 {
+  margin: 5px 0;
+  color: #263943;
+  font-size: 16px;
+}
+
+.shipment-document-section p {
+  margin: 0;
+  color: #7b8b91;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* Responsive */
+
 @media (max-width: 1000px) {
   .transport-layout {
-    grid-template-columns: 225px minmax(0, 1fr);
+    grid-template-columns: 220px minmax(0, 1fr);
     gap: 15px;
   }
 
@@ -485,13 +659,7 @@
   }
 
   .transport-sidebar {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4px;
-  }
-
-  .transport-sidebar-heading {
-    grid-column: 1 / -1;
+    display: block;
   }
 
   .transport-fields-grid {
@@ -501,11 +669,35 @@
   .transport-field:has(textarea) {
     grid-column: span 1;
   }
+
+  .shipment-details-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .shipment-document-section {
+    align-items: flex-start;
+    flex-direction: column;
+  }
 }
 
 @media (max-width: 480px) {
-  .transport-form-card {
+  .transport-form-card,
+  .shipment-overview-card {
     padding: 17px;
+  }
+
+  .transport-tabs {
+    gap: 2px;
+  }
+
+  .transport-tabs button {
+    flex: 1;
+    padding: 11px 6px;
+    font-size: 11px;
+  }
+
+  .transport-instruction-note {
+    padding: 12px;
   }
 
   .transport-footer {
@@ -526,7 +718,31 @@
     width: 100%;
   }
 
-  .transport-sidebar {
+  .shipment-details-grid {
     grid-template-columns: 1fr;
+    gap: 17px;
+  }
+
+  .shipment-document-section {
+    padding: 15px;
+  }
+}
+
+
+.shipment-document-section .transport-eyebrow {
+  margin-bottom: 7px;
+}
+
+.shipment-document-section .transport-save-btn {
+  flex-shrink: 0;
+}
+
+.shipment-overview-heading {
+  align-items: center;
+}
+
+@media (max-width: 760px) {
+  .shipment-document-section .transport-save-btn {
+    width: 100%;
   }
 }

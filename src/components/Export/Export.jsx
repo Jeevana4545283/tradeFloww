@@ -79,6 +79,39 @@ const stages = [
 ];
 
 // --------------------------------------------------
+// EXPORT DOCUMENT RULES
+// --------------------------------------------------
+
+// E05-E21 contains 17 documents. E09 and E20 apply only to LC shipments.
+// E13 and E14 are conditional, and transport requires only AWB OR Ocean B/L.
+const getRequiredExportDocuments = shipment => {
+  if (!shipment) return [];
+
+  const required = [
+    "E05", "E06", "E07", "E08", "E10", "E11", "E12",
+    "E15", "E16", "E17"
+  ];
+
+  if (shipment.payment === "LC") {
+    required.push("E09", "E20");
+  }
+
+  if (shipment.inspection) {
+    required.push("E13");
+  }
+
+  if (shipment.insurance && shipment.insuranceByExporter) {
+    required.push("E14");
+  }
+
+  required.push(shipment.transport === "Air" ? "E18" : "E19");
+  required.push("E21");
+
+  return required;
+};
+const isDocumentComplete = document =>
+  ["Generated", "Confirmed"].includes(document?.status);
+// --------------------------------------------------
 // SAMPLE SHIPMENTS
 // --------------------------------------------------
 
@@ -253,7 +286,7 @@ export default function Export({ initialStage = null }) {
 
   useEffect(() => {
     setActiveStage(initialStage);
-    setSelectedId("");
+    setSelectedId(initialStage && shipments.length > 0 ? shipments[0].id : "");
     setShowShipmentDetails(false);
   }, [initialStage]);
 
@@ -295,11 +328,56 @@ export default function Export({ initialStage = null }) {
   // ------------------------------------------------
 
   const getProgress = shipment => {
-    const uploaded = Object.values(
-      shipment.documents || {}
-    ).filter(doc => doc.status === "Uploaded").length;
+    const requiredDocuments = getRequiredExportDocuments(shipment);
+    if (!requiredDocuments.length) return 0;
 
-    return Math.round((uploaded / 21) * 100);
+    const completed = requiredDocuments.filter(documentId =>
+      isDocumentComplete(shipment.documents?.[documentId])
+    ).length;
+
+    return Math.round((completed / requiredDocuments.length) * 100);
+  };
+
+  // Update one shipment without overwriting its other saved information.
+  const updateShipment = (shipmentId, updates) => {
+    setShipments(current =>
+      current.map(item =>
+        item.id === shipmentId
+          ? {
+              ...item,
+              ...updates,
+              documents: updates.documents
+                ? { ...(item.documents || {}), ...updates.documents }
+                : item.documents || {}
+            }
+          : item
+      )
+    );
+  };
+
+  // Shared document callback for stage pages.
+  // Each document is stored under its E-number within the selected shipment.
+  const updateShipmentDocument = (shipmentId, documentId, documentData) => {
+    setShipments(current =>
+      current.map(item => {
+        if (item.id !== shipmentId) return item;
+
+        const updatedDocuments = {
+          ...(item.documents || {}),
+          [documentId]: {
+            ...(item.documents?.[documentId] || {}),
+            ...documentData,
+            updatedAt: new Date().toISOString()
+          }
+        };
+
+        return {
+          ...item,
+          documents: updatedDocuments,
+          status: "In Progress"
+        };
+      })
+    );
   };
 
   // ------------------------------------------------
@@ -438,8 +516,12 @@ export default function Export({ initialStage = null }) {
   // ------------------------------------------------
 
   const openStage = stageId => {
+    // If the user has not selected a shipment yet, use the first available one.
+    // The shipment selector shown on each stage page can switch to another.
+    if (!selectedId && shipments.length > 0) {
+      setSelectedId(shipments[0].id);
+    }
     setActiveStage(stageId);
-    setSelectedId("");
     setShowShipmentDetails(false);
   };
 
@@ -466,17 +548,72 @@ export default function Export({ initialStage = null }) {
         /* ---------------------------------------- */
 
         <>
+          {/* SHIPMENT CONTEXT: every document belongs to one shipment */}
+          <div style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "16px",
+            flexWrap: "wrap",
+            padding: "14px 24px",
+            margin: "0 0 16px",
+            background: "#ffffff",
+            border: "1px solid #e5eaf0",
+            borderRadius: "12px"
+          }}>
+            <div>
+              <strong style={{ display: "block", color: "#172b4d" }}>Current shipment</strong>
+              <span style={{ color: "#64748b", fontSize: "13px" }}>
+                Select the shipment whose export documents you are managing.
+              </span>
+            </div>
+            {shipments.length > 0 ? (
+              <select
+                value={selectedId || shipments[0].id}
+                onChange={event => setSelectedId(event.target.value)}
+                style={{
+                  minWidth: "260px",
+                  maxWidth: "100%",
+                  padding: "10px 12px",
+                  border: "1px solid #cbd5e1",
+                  borderRadius: "8px",
+                  background: "#fff",
+                  color: "#172b4d"
+                }}
+              >
+                {shipments.map(item => (
+                  <option key={item.id} value={item.id}>
+                    {item.id} — {item.buyer}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span style={{ color: "#b45309", fontSize: "13px" }}>
+                Create an export shipment before adding documents.
+              </span>
+            )}
+          </div>
 
-          {/* COMPANY SETUP */}
-          {activeStage === "setup" && (
-            <CompanySetup
-              onBack={goToOverview}
-            />
-          )}
+          {selected ? (
+            <>
+              {/* COMPANY SETUP */}
+              {activeStage === "setup" && (
+                <CompanySetup
+                  shipment={selected}
+                  shipmentId={selected.id}
+                  onUpdateShipment={updates => updateShipment(selected.id, updates)}
+                  onUpdateDocument={(documentId, data) => updateShipmentDocument(selected.id, documentId, data)}
+                  onBack={goToOverview}
+                />
+              )}
 
           {/* ORDERS & CONTRACTS */}
           {activeStage === "order" && (
             <OrdersContracts
+              shipment={selected}
+              shipmentId={selected.id}
+              onUpdateShipment={updates => updateShipment(selected.id, updates)}
+              onUpdateDocument={(documentId, data) => updateShipmentDocument(selected.id, documentId, data)}
               onBack={goToOverview}
               onPrevious={() => setActiveStage("setup")}
               onNext={() => setActiveStage("preshipment")}
@@ -486,6 +623,10 @@ export default function Export({ initialStage = null }) {
           {/* PRE-SHIPMENT */}
           {activeStage === "preshipment" && (
             <PreShipment
+              shipment={selected}
+              shipmentId={selected.id}
+              onUpdateShipment={updates => updateShipment(selected.id, updates)}
+              onUpdateDocument={(documentId, data) => updateShipmentDocument(selected.id, documentId, data)}
               onBack={goToOverview}
               onPrevious={() => setActiveStage("order")}
               onNext={() => setActiveStage("customs")}
@@ -495,6 +636,10 @@ export default function Export({ initialStage = null }) {
           {/* CUSTOMS CLEARANCE */}
           {activeStage === "customs" && (
             <CustomsClearance
+              shipment={selected}
+              shipmentId={selected.id}
+              onUpdateShipment={updates => updateShipment(selected.id, updates)}
+              onUpdateDocument={(documentId, data) => updateShipmentDocument(selected.id, documentId, data)}
               onBack={goToOverview}
               onPrevious={() => setActiveStage("preshipment")}
               onNext={() => setActiveStage("transport")}
@@ -504,19 +649,46 @@ export default function Export({ initialStage = null }) {
           {/* TRANSPORTATION */}
           {activeStage === "transport" && (
             <Transportation
+              shipment={selected}
+              shipmentId={selected.id}
+              onUpdateShipment={updates => updateShipment(selected.id, updates)}
+              onUpdateDocument={(documentId, data) => updateShipmentDocument(selected.id, documentId, data)}
               onBack={goToOverview}
               onPrevious={() => setActiveStage("customs")}
               onNext={() => setActiveStage("payment")}
             />
           )}
 
-          {/* PAYMENT & CLOSING */}
-          {activeStage === "payment" && (
-            <PaymentClosing
-              onBack={goToOverview}
-              onPrevious={() => setActiveStage("transport")}
-              onFinish={goToOverview}
-            />
+              {/* PAYMENT & CLOSING */}
+              {activeStage === "payment" && (
+                <PaymentClosing
+                  shipment={selected}
+                  shipmentId={selected.id}
+                  onUpdateShipment={updates => updateShipment(selected.id, updates)}
+                  onUpdateDocument={(documentId, data) => updateShipmentDocument(selected.id, documentId, data)}
+                  onBack={goToOverview}
+                  onPrevious={() => setActiveStage("transport")}
+                  onFinish={goToOverview}
+                />
+              )}
+            </>
+          ) : (
+            <div style={{
+              padding: "48px 24px",
+              textAlign: "center",
+              background: "#fff",
+              border: "1px solid #e5eaf0",
+              borderRadius: "12px"
+            }}>
+              <h2 style={{ margin: "0 0 8px", color: "#172b4d" }}>No export shipment selected</h2>
+              <p style={{ color: "#64748b" }}>Create an export shipment first, then return to this stage to manage its documents.</p>
+              <button className="export-primary-btn" onClick={() => { setActiveStage(null); setShowCreate(true); }}>
+                <Plus size={16} /> Create Export
+              </button>
+              <button className="export-outline-btn" onClick={goToOverview} style={{ marginLeft: "8px" }}>
+                Back to Overview
+              </button>
+            </div>
           )}
 
         </>
@@ -589,9 +761,7 @@ export default function Export({ initialStage = null }) {
                     sum +
                     Object.values(
                       shipment.documents || {}
-                    ).filter(
-                      doc => doc.status === "Uploaded"
-                    ).length,
+                    ).filter(isDocumentComplete).length,
                   0
                 ),
                 icon: CheckCircle2
