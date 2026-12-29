@@ -275,3 +275,159 @@
     flex: 1;
   }
 }
+
+/* =====================================
+   REGISTRATION CERTIFICATE UPLOADS
+===================================== */
+
+.company-certificate-list {
+  padding: 8px 23px;
+}
+
+.company-certificate-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 17px 0;
+  border-bottom: 1px solid #edf0f4;
+}
+
+.company-certificate-item:last-child {
+  border-bottom: none;
+}
+
+.company-certificate-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.company-certificate-icon {
+  width: 39px;
+  height: 39px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #087e78;
+  background: #eaf5f3;
+  border-radius: 6px;
+}
+
+.company-certificate-info h3 {
+  margin: 0 0 5px;
+  color: #344256;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.company-certificate-info p {
+  margin: 0;
+  color: #8995a4;
+  font-size: 11px;
+}
+
+.company-certificate-action {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 0;
+}
+
+.company-upload-button,
+.company-replace-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.company-upload-button {
+  color: #087e78;
+  background: #edf7f5;
+  border: 1px solid #cce7e2;
+}
+
+.company-upload-button:hover {
+  background: #e1f1ee;
+}
+
+.company-upload-button input,
+.company-replace-button input {
+  display: none;
+}
+
+.company-replace-button {
+  color: #087e78;
+  background: #fff;
+  border: 1px solid #dce7e8;
+}
+
+.company-selected-file {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 240px;
+  padding: 8px 10px;
+  border: 1px solid #cce7dc;
+  border-radius: 5px;
+  background: #f1faf5;
+  color: #13816f;
+  font-size: 11px;
+}
+
+.company-selected-file span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 145px;
+}
+
+.company-selected-file button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: #718096;
+  cursor: pointer;
+  padding: 2px;
+}
+
+.company-upload-note {
+  padding: 0 23px 20px;
+  color: #8995a4;
+  font-size: 11px;
+}
+
+@media (max-width: 700px) {
+  .company-certificate-list {
+    padding: 8px 17px;
+  }
+
+  .company-certificate-item {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .company-certificate-action {
+    width: 100%;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .company-upload-note {
+    padding: 0 17px 17px;
+  }
+}

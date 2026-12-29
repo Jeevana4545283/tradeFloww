@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 
 import {
   ArrowLeft,
@@ -12,17 +12,65 @@ import {
   Upload,
   Paperclip,
   Check,
-  FileCheck
+  FileCheck,
+  RefreshCw,
+  Plus,
+  Trash2,
+  AlertCircle
 } from "lucide-react";
 
 import "./CustomsClearance.css";
+
+const BROKER_STORAGE_KEY = "tradeflow_cha_details";
+
+const getCompanyDetails = () => {
+  try {
+    return JSON.parse(
+      localStorage.getItem("tradeflow_company_details") || "{}"
+    );
+  } catch {
+    return {};
+  }
+};
+
+const getExporterData = () => {
+  const company = getCompanyDetails();
+
+  return {
+    exporterName: company.companyName || "",
+    iecNumber: company.iecNumber || "",
+    authorisedPerson: company.contactPerson || ""
+  };
+};
+
+const getSavedBroker = () => {
+  try {
+    return JSON.parse(
+      localStorage.getItem(BROKER_STORAGE_KEY) || "{}"
+    );
+  } catch {
+    return {};
+  }
+};
+
+const createProductLine = (product = {}, index = 0) => ({
+  id: product.id || `customs-line-${Date.now()}-${index}`,
+  productName: product.productName || product.product || "",
+  hsCode: product.hsCode || "",
+  quantity: product.quantity || "",
+  unit: product.unit || "",
+  fobValue: product.fobValue || product.lineTotal || "",
+  drawback: product.drawback || "",
+  rodtep: product.rodtep || "",
+  igst: product.igst || ""
+});
 
 const documents = [
   {
     id: "E16",
     name: "CHA Authorisation Letter",
     description:
-      "Create an authorisation letter allowing your Customs House Agent to handle export customs procedures.",
+      "Authorise your Customs House Agent to handle export customs procedures. Save broker details for reuse in future shipments.",
     icon: ShieldCheck,
     action: "generate",
     fields: [
@@ -44,7 +92,7 @@ const documents = [
     id: "E17",
     name: "Shipping Bill",
     description:
-      "Upload the Shipping Bill received after your CHA files it with Customs. Review the details and confirm.",
+      "Upload the Shipping Bill filed by your CHA. Verify product-wise HS codes, quantities, FOB values and export incentive details.",
     icon: ClipboardCheck,
     action: "upload",
     fields: [
@@ -75,9 +123,6 @@ const documents = [
         type: "select",
         options: ["USD", "EUR", "INR", "GBP"]
       },
-      { name: "fobValue", label: "FOB Value", type: "number" },
-      { name: "hsCode", label: "HS Code" },
-      { name: "goodsDescription", label: "Description of Goods", type: "textarea", required: true },
       { name: "grossWeight", label: "Gross Weight" },
       { name: "netWeight", label: "Net Weight" },
       { name: "numberOfPackages", label: "Number of Packages", type: "number" },
@@ -105,27 +150,139 @@ export default function CustomsClearance({
   const [formData, setFormData] = useState({});
   const [attachments, setAttachments] = useState({});
   const [savedMessage, setSavedMessage] = useState("");
+  const [messageType, setMessageType] = useState("success");
 
   const activeDocument = documents[activeIndex];
   const ActiveIcon = activeDocument.icon;
+
   const currentForm = formData[activeDocument.id] || {};
   const currentAttachment = attachments[activeDocument.id];
+
   const currentDocument =
     shipment?.documents?.[activeDocument.id] || {};
 
+  const currentStatus = currentDocument.status || "Not Started";
+
+  // ------------------------------------------
+  // PRODUCT DETAILS FROM PRE-SHIPMENT
+  // ------------------------------------------
+
+  const getShipmentProductLines = () => {
+    const invoiceData =
+      shipment?.documents?.E10?.data ||
+      shipment?.documents?.E10?.formData ||
+      {};
+
+    const packingData =
+      shipment?.documents?.E11?.data ||
+      shipment?.documents?.E11?.formData ||
+      {};
+
+    const invoiceLines = invoiceData.productLines || [];
+    const packingLines = packingData.productLines || [];
+
+    const sourceLines = invoiceLines.length
+      ? invoiceLines
+      : packingLines;
+
+    if (sourceLines.length) {
+      return sourceLines.map((line, index) => {
+        const packedLine = packingLines.find(
+          item => item.productName === line.productName
+        );
+
+        return createProductLine({
+          ...line,
+          packageCount: packedLine?.packageCount || "",
+          packageType: packedLine?.packageType || ""
+        }, index);
+      });
+    }
+
+    return [
+      createProductLine({
+        productName:
+          shipment?.product ||
+          shipment?.productName ||
+          "",
+        quantity: shipment?.quantity || "",
+        fobValue: shipment?.value || shipment?.totalAmount || ""
+      })
+    ];
+  };
+
+  // ------------------------------------------
+  // INITIAL DATA
+  // ------------------------------------------
+
+  const getInitialFormData = (doc, savedData = {}) => {
+    const exporter = getExporterData();
+    const broker = getSavedBroker();
+
+    const defaults = {};
+
+    if (doc.id === "E16") {
+      Object.assign(defaults, exporter, broker);
+    }
+
+    if (doc.id === "E17") {
+      Object.assign(defaults, exporter);
+
+      defaults.buyerName =
+        shipment?.buyerName ||
+        shipment?.buyer ||
+        "";
+
+      defaults.destinationCountry =
+        shipment?.country ||
+        "";
+
+      defaults.portOfLoading =
+        shipment?.portOfLoading ||
+        "";
+
+      defaults.invoiceValue =
+        shipment?.value ||
+        shipment?.totalAmount ||
+        "";
+
+      defaults.currency = shipment?.currency || "USD";
+
+      defaults.invoiceNumber =
+        shipment?.documents?.E10?.data?.invoiceNumber ||
+        "";
+
+      defaults.productLines = getShipmentProductLines();
+    }
+
+    return {
+      ...defaults,
+      ...savedData
+    };
+  };
+
   useEffect(() => {
     const savedDocuments = shipment?.documents || {};
+
     const initialForms = {};
     const initialAttachments = {};
 
     documents.forEach(doc => {
-      initialForms[doc.id] = {
-        ...(savedDocuments[doc.id]?.formData || {})
-      };
+      const savedRecord = savedDocuments[doc.id] || {};
 
-      if (savedDocuments[doc.id]?.attachment) {
-        initialAttachments[doc.id] =
-          savedDocuments[doc.id].attachment;
+      initialForms[doc.id] = getInitialFormData(
+        doc,
+        savedRecord.formData || savedRecord.data || {}
+      );
+
+      if (savedRecord.attachment) {
+        initialAttachments[doc.id] = savedRecord.attachment;
+      } else if (savedRecord.fileName) {
+        initialAttachments[doc.id] = {
+          name: savedRecord.fileName,
+          size: savedRecord.fileSize || 0,
+          type: savedRecord.fileType || ""
+        };
       }
     });
 
@@ -133,6 +290,10 @@ export default function CustomsClearance({
     setAttachments(initialAttachments);
     setSavedMessage("");
   }, [shipment?.id]);
+
+  // ------------------------------------------
+  // FORM HANDLERS
+  // ------------------------------------------
 
   const handleChange = (fieldName, value) => {
     setFormData(previous => ({
@@ -145,6 +306,249 @@ export default function CustomsClearance({
 
     setSavedMessage("");
   };
+
+  const updateProductLine = (index, fieldName, value) => {
+    const lines = [...(currentForm.productLines || [])];
+
+    lines[index] = {
+      ...lines[index],
+      [fieldName]: value
+    };
+
+    handleChange("productLines", lines);
+  };
+
+  const addProductLine = () => {
+    handleChange("productLines", [
+      ...(currentForm.productLines || []),
+      createProductLine({}, Date.now())
+    ]);
+  };
+
+  const removeProductLine = index => {
+    const lines = (currentForm.productLines || []).filter(
+      (_, lineIndex) => lineIndex !== index
+    );
+
+    if (!lines.length) {
+      setSavedMessage("At least one product line is required.");
+      setMessageType("error");
+      return;
+    }
+
+    handleChange("productLines", lines);
+  };
+
+  // ------------------------------------------
+  // AUTOFILL
+  // ------------------------------------------
+
+  const handleAutofill = () => {
+    const exporter = getExporterData();
+    const broker = getSavedBroker();
+
+    if (activeDocument.id === "E16") {
+      setFormData(previous => ({
+        ...previous,
+        E16: {
+          ...(previous.E16 || {}),
+          ...exporter,
+          ...broker
+        }
+      }));
+
+      setSavedMessage(
+        "Exporter and previously saved CHA details loaded."
+      );
+    }
+
+    if (activeDocument.id === "E17") {
+      setFormData(previous => ({
+        ...previous,
+        E17: {
+          ...(previous.E17 || {}),
+          ...exporter,
+          buyerName:
+            shipment?.buyerName ||
+            shipment?.buyer ||
+            "",
+          destinationCountry: shipment?.country || "",
+          portOfLoading: shipment?.portOfLoading || "",
+          invoiceValue:
+            shipment?.value ||
+            shipment?.totalAmount ||
+            "",
+          invoiceNumber:
+            shipment?.documents?.E10?.data?.invoiceNumber || "",
+          productLines: getShipmentProductLines()
+        }
+      }));
+
+      setSavedMessage(
+        "Shipment, invoice and product details loaded. Review before saving."
+      );
+    }
+
+    setMessageType("success");
+  };
+
+  // ------------------------------------------
+  // SAVE DOCUMENT
+  // ------------------------------------------
+
+  const saveDocument = (documentId, data) => {
+    if (!onUpdateDocument) {
+      setSavedMessage(
+        "Unable to save. Shipment connection is missing."
+      );
+      setMessageType("error");
+      return false;
+    }
+
+    onUpdateDocument(documentId, data);
+    return true;
+  };
+
+  // ------------------------------------------
+  // VALIDATION
+  // ------------------------------------------
+
+  const validateFields = () => {
+    const missing = activeDocument.fields.filter(field => {
+      if (!field.required) return false;
+
+      return !String(currentForm[field.name] ?? "").trim();
+    });
+
+    if (missing.length) {
+      setSavedMessage(
+        `Complete required fields: ${missing.map(field => field.label).join(", ")}.`
+      );
+      setMessageType("error");
+      return false;
+    }
+
+    if (activeDocument.id === "E16") {
+      if (
+        currentForm.validFrom &&
+        currentForm.validUntil &&
+        currentForm.validUntil < currentForm.validFrom
+      ) {
+        setSavedMessage("Valid Until date cannot be earlier than Valid From.");
+        setMessageType("error");
+        return false;
+      }
+    }
+
+    if (activeDocument.id === "E17") {
+      const lines = currentForm.productLines || [];
+
+      if (!lines.length) {
+        setSavedMessage("Add at least one product line.");
+        setMessageType("error");
+        return false;
+      }
+
+      for (let index = 0; index < lines.length; index += 1) {
+        const line = lines[index];
+
+        if (!String(line.productName || "").trim()) {
+          setSavedMessage(`Enter product name for line ${index + 1}.`);
+          setMessageType("error");
+          return false;
+        }
+
+        if (!String(line.hsCode || "").trim()) {
+          setSavedMessage(`Enter HS Code for product line ${index + 1}.`);
+          setMessageType("error");
+          return false;
+        }
+
+        if (
+          !String(line.quantity || "").trim() ||
+          Number(line.quantity) <= 0
+        ) {
+          setSavedMessage(`Enter a valid quantity for product line ${index + 1}.`);
+          setMessageType("error");
+          return false;
+        }
+
+        if (
+          !String(line.fobValue || "").trim() ||
+          Number(line.fobValue) < 0
+        ) {
+          setSavedMessage(`Enter a valid FOB value for product line ${index + 1}.`);
+          setMessageType("error");
+          return false;
+        }
+      }
+
+      if (
+        currentForm.leoStatus === "Granted" &&
+        !currentForm.leoDate
+      ) {
+        setSavedMessage("Enter the LEO date when status is Granted.");
+        setMessageType("error");
+        return false;
+      }
+
+      if (
+        currentForm.leoDate &&
+        currentForm.shippingBillDate &&
+        currentForm.leoDate < currentForm.shippingBillDate
+      ) {
+        setSavedMessage("LEO date cannot be earlier than Shipping Bill date.");
+        setMessageType("error");
+        return false;
+      }
+    }
+
+    return true;
+  };
+
+  // ------------------------------------------
+  // E16 GENERATE AND SAVE BROKER
+  // ------------------------------------------
+
+  const handleGenerate = event => {
+    event.preventDefault();
+
+    if (!validateFields()) return;
+
+    const brokerData = {
+      chaName: currentForm.chaName || "",
+      chaLicenseNumber: currentForm.chaLicenseNumber || "",
+      chaAddress: currentForm.chaAddress || "",
+      portName: currentForm.portName || "",
+      authorisedPerson: currentForm.authorisedPerson || "",
+      validFrom: currentForm.validFrom || "",
+      validUntil: currentForm.validUntil || ""
+    };
+
+    // Save broker details for future shipments.
+    localStorage.setItem(
+      BROKER_STORAGE_KEY,
+      JSON.stringify(brokerData)
+    );
+
+    const saved = saveDocument("E16", {
+      formData: currentForm,
+      data: currentForm,
+      status: "Generated",
+      generatedAt: new Date().toISOString()
+    });
+
+    if (saved) {
+      setSavedMessage(
+        "CHA Authorisation Letter generated. Broker details saved for future shipments."
+      );
+      setMessageType("success");
+    }
+  };
+
+  // ------------------------------------------
+  // E17 UPLOAD
+  // ------------------------------------------
 
   const handleAttachment = event => {
     const file = event.target.files?.[0];
@@ -162,79 +566,120 @@ export default function CustomsClearance({
       E17: fileInfo
     }));
 
-    setSavedMessage("");
+    setSavedMessage(
+      `${file.name} selected. Save review details after checking the document.`
+    );
+    setMessageType("success");
+
     event.target.value = "";
   };
 
-  const saveDocument = (documentId, data) => {
-    if (!onUpdateDocument) {
-      setSavedMessage("Unable to save. Shipment connection is missing.");
-      return;
-    }
-
-    onUpdateDocument(documentId, data);
-  };
-
-  const handleGenerate = event => {
-    event.preventDefault();
-
-    const data = {
-      formData: currentForm,
-      status: "Generated",
-      generatedAt: new Date().toISOString()
-    };
-
-    saveDocument("E16", data);
-    setSavedMessage("CHA Authorisation Letter generated successfully.");
-  };
+  // ------------------------------------------
+  // SAVE E17 REVIEW
+  // ------------------------------------------
 
   const handleSaveReview = event => {
     event.preventDefault();
 
     if (!currentAttachment) {
       setSavedMessage("Please upload the Shipping Bill first.");
+      setMessageType("error");
       return;
     }
 
-    saveDocument("E17", {
+    if (!validateFields()) return;
+
+    const saved = saveDocument("E17", {
       formData: currentForm,
+      data: currentForm,
       attachment: currentAttachment,
+      fileName: currentAttachment.name,
+      fileSize: currentAttachment.size,
+      fileType: currentAttachment.type,
       status: "Uploaded",
       uploadedAt: new Date().toISOString()
     });
 
-    setSavedMessage("Shipping Bill details saved. Please review and confirm.");
+    if (saved) {
+      setSavedMessage(
+        "Shipping Bill details saved. Review the information before confirming."
+      );
+      setMessageType("success");
+    }
   };
+
+  // ------------------------------------------
+  // CONFIRM E17
+  // ------------------------------------------
 
   const handleConfirm = () => {
     if (!currentAttachment) {
       setSavedMessage("Please upload the Shipping Bill first.");
+      setMessageType("error");
       return;
     }
 
-    saveDocument("E17", {
+    if (!validateFields()) return;
+
+    if (currentForm.leoStatus !== "Granted") {
+      setSavedMessage(
+        "Shipping Bill cannot be confirmed until LEO status is Granted."
+      );
+      setMessageType("error");
+      return;
+    }
+
+    const saved = saveDocument("E17", {
       formData: currentForm,
+      data: currentForm,
       attachment: currentAttachment,
+      fileName: currentAttachment.name,
+      fileSize: currentAttachment.size,
+      fileType: currentAttachment.type,
       status: "Confirmed",
       confirmedAt: new Date().toISOString()
     });
 
-    setSavedMessage("Shipping Bill reviewed and confirmed successfully.");
+    if (saved) {
+      setSavedMessage(
+        "Shipping Bill reviewed and confirmed successfully."
+      );
+      setMessageType("success");
+    }
   };
 
-  const getStatus = id =>
-    shipment?.documents?.[id]?.status || "Pending";
+  // ------------------------------------------
+  // STATUS AND PROGRESS
+  // ------------------------------------------
 
-  const completedCount = documents.filter(doc =>
-    ["Generated", "Confirmed"].includes(getStatus(doc.id))
-  ).length;
+  const getStatus = id =>
+    shipment?.documents?.[id]?.status || "Not Started";
+
+  const completedCount = useMemo(
+    () =>
+      documents.filter(doc =>
+        ["Generated", "Confirmed"].includes(getStatus(doc.id))
+      ).length,
+    [shipment]
+  );
+
+  const totalFobValue = (currentForm.productLines || []).reduce(
+    (sum, line) => sum + Number(line.fobValue || 0),
+    0
+  );
+
+  // ------------------------------------------
+  // FIELD RENDERING
+  // ------------------------------------------
 
   const renderField = field => {
+    const value = currentForm[field.name] ?? "";
+
     const commonProps = {
       id: `${activeDocument.id}-${field.name}`,
       name: field.name,
       required: Boolean(field.required),
-      value: currentForm[field.name] || "",
+      value,
       onChange: event =>
         handleChange(field.name, event.target.value),
       placeholder: `Enter ${field.label.toLowerCase()}`
@@ -265,15 +710,187 @@ export default function CustomsClearance({
             {...commonProps}
             type={field.type || "text"}
             min={field.type === "number" ? "0" : undefined}
+            step={field.type === "number" ? "any" : undefined}
           />
         )}
       </div>
     );
   };
 
+  // ------------------------------------------
+  // PRODUCT-WISE SHIPPING BILL DETAILS
+  // ------------------------------------------
+
+  const renderProductLines = () => (
+    <div className="customs-product-section">
+      <div className="customs-product-heading">
+        <div>
+          <h4>Product-wise Shipping Bill Details</h4>
+          <p>
+            Verify HS Code, quantity and FOB value for every product.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          className="customs-save-btn"
+          onClick={addProductLine}
+        >
+          <Plus size={15} />
+          Add Product
+        </button>
+      </div>
+
+      {(currentForm.productLines || []).map((line, index) => (
+        <div className="customs-product-card" key={line.id || index}>
+          <div className="customs-product-card-heading">
+            <strong>Product Line {index + 1}</strong>
+
+            <button
+              type="button"
+              className="customs-remove-btn"
+              onClick={() => removeProductLine(index)}
+            >
+              <Trash2 size={15} />
+              Remove
+            </button>
+          </div>
+
+          <div className="customs-fields-grid">
+            <div className="customs-field">
+              <label>Product Name *</label>
+              <input
+                value={line.productName || ""}
+                onChange={event =>
+                  updateProductLine(index, "productName", event.target.value)
+                }
+                placeholder="Product name"
+              />
+            </div>
+
+            <div className="customs-field">
+              <label>HS Code *</label>
+              <input
+                value={line.hsCode || ""}
+                onChange={event =>
+                  updateProductLine(index, "hsCode", event.target.value)
+                }
+                placeholder="Enter HS Code"
+              />
+            </div>
+
+            <div className="customs-field">
+              <label>Quantity *</label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={line.quantity || ""}
+                onChange={event =>
+                  updateProductLine(index, "quantity", event.target.value)
+                }
+              />
+            </div>
+
+            <div className="customs-field">
+              <label>Unit</label>
+              <input
+                value={line.unit || ""}
+                onChange={event =>
+                  updateProductLine(index, "unit", event.target.value)
+                }
+                placeholder="KG / MT / Pieces"
+              />
+            </div>
+
+            <div className="customs-field">
+              <label>FOB Value *</label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={line.fobValue || ""}
+                onChange={event =>
+                  updateProductLine(index, "fobValue", event.target.value)
+                }
+              />
+            </div>
+
+            <div className="customs-field">
+              <label>Drawback Amount</label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={line.drawback || ""}
+                onChange={event =>
+                  updateProductLine(index, "drawback", event.target.value)
+                }
+              />
+            </div>
+
+            <div className="customs-field">
+              <label>RoDTEP Amount</label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={line.rodtep || ""}
+                onChange={event =>
+                  updateProductLine(index, "rodtep", event.target.value)
+                }
+              />
+            </div>
+
+            <div className="customs-field">
+              <label>IGST Amount</label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={line.igst || ""}
+                onChange={event =>
+                  updateProductLine(index, "igst", event.target.value)
+                }
+              />
+            </div>
+          </div>
+        </div>
+      ))}
+
+      <div className="customs-fob-total">
+        <span>Total FOB Value</span>
+        <strong>
+          {currentForm.currency || "USD"} {totalFobValue.toFixed(2)}
+        </strong>
+      </div>
+    </div>
+  );
+
+  if (!shipment) {
+    return (
+      <div className="customs-page">
+        <div className="customs-form-card">
+          <AlertCircle size={20} />
+          Select an export shipment before opening Customs Clearance.
+          <button
+            type="button"
+            className="customs-back-btn"
+            onClick={onBack}
+          >
+            Back to Export Overview
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // ------------------------------------------
+  // MAIN UI
+  // ------------------------------------------
+
   return (
     <div className="customs-page">
-
       <div className="customs-header">
         <div>
           <button
@@ -292,8 +909,9 @@ export default function CustomsClearance({
           <h2>Customs Clearance</h2>
 
           <p>
-            Generate CHA authorisation and manage the Shipping Bill
-            received from your customs broker.
+            {shipment.buyerName || shipment.buyer || "Selected shipment"}
+            {" · "}
+            {shipment.id}
           </p>
         </div>
 
@@ -311,7 +929,6 @@ export default function CustomsClearance({
       </div>
 
       <div className="customs-layout">
-
         <aside className="customs-sidebar">
           <div className="customs-sidebar-heading">
             <span>DOCUMENT CHECKLIST</span>
@@ -356,37 +973,62 @@ export default function CustomsClearance({
         </aside>
 
         <main className="customs-form-card">
-
           <div className="customs-form-heading">
             <div className="customs-heading-icon">
               <ActiveIcon size={21} />
             </div>
 
             <div>
-              <span>{activeDocument.id} DOCUMENT</span>
+              <span>
+                {activeDocument.id} DOCUMENT ·{" "}
+                {activeDocument.action === "generate"
+                  ? "CREATED BY EXPORTER"
+                  : "RECEIVED DOCUMENT"}
+              </span>
+
               <h3>{activeDocument.name}</h3>
               <p>{activeDocument.description}</p>
             </div>
           </div>
+
+          {activeDocument.id === "E16" && (
+            <div className="customs-attachment-section">
+              <div>
+                <strong>Exporter and Broker Details</strong>
+                <p>
+                  Exporter details are linked to Company Setup.
+                  Previously saved CHA details can be reused.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                className="customs-save-btn"
+                onClick={handleAutofill}
+              >
+                <RefreshCw size={15} />
+                Autofill Details
+              </button>
+            </div>
+          )}
 
           {activeDocument.id === "E17" && (
             <div className="customs-attachment-section">
               <div>
                 <strong>Upload Shipping Bill</strong>
                 <p>
-                  Upload the Shipping Bill received from your CHA
-                  after customs filing.
+                  Upload the Shipping Bill received from your CHA after customs filing.
                 </p>
               </div>
 
               <label className="customs-upload-btn">
                 <Upload size={15} />
                 Upload File
-
                 <input
                   type="file"
                   accept=".pdf,.jpg,.jpeg,.png"
                   onChange={handleAttachment}
+                  hidden
                 />
               </label>
 
@@ -410,21 +1052,20 @@ export default function CustomsClearance({
               {activeDocument.fields.map(renderField)}
             </div>
 
-            {activeDocument.id === "E17" && (
-              <div className="customs-attachment-section">
-                <div>
-                  <strong>Review Shipping Bill Details</strong>
-                  <p>
-                    Check the uploaded document and correct the
-                    details above before confirming.
-                  </p>
-                </div>
-              </div>
-            )}
+            {activeDocument.id === "E17" && renderProductLines()}
 
             {savedMessage && (
-              <div className="customs-success-message">
-                <CheckCircle2 size={17} />
+              <div
+                className={`customs-success-message ${
+                  messageType === "error" ? "customs-error-message" : ""
+                }`}
+                role="status"
+              >
+                {messageType === "error" ? (
+                  <AlertCircle size={17} />
+                ) : (
+                  <CheckCircle2 size={17} />
+                )}
                 {savedMessage}
               </div>
             )}
@@ -457,9 +1098,9 @@ export default function CustomsClearance({
           {activeDocument.id === "E17" && (
             <div className="customs-form-actions">
               <span>
-                {getStatus("E17") === "Confirmed"
+                {currentStatus === "Confirmed"
                   ? "Shipping Bill confirmed"
-                  : "Confirm only after checking all details"}
+                  : "LEO must be Granted before confirmation"}
               </span>
 
               <button
@@ -468,7 +1109,7 @@ export default function CustomsClearance({
                 onClick={handleConfirm}
                 disabled={
                   !currentAttachment ||
-                  getStatus("E17") === "Confirmed"
+                  currentStatus === "Confirmed"
                 }
               >
                 <Check size={16} />
@@ -476,7 +1117,6 @@ export default function CustomsClearance({
               </button>
             </div>
           )}
-
         </main>
       </div>
 
@@ -499,7 +1139,6 @@ export default function CustomsClearance({
           <ArrowRight size={16} />
         </button>
       </div>
-
     </div>
   );
 }

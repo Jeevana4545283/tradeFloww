@@ -71,26 +71,115 @@ const emptyForm = {
 
 const loadClients = () => {
   try {
-    const savedClients = localStorage.getItem("tradeflow-clients");
-    return savedClients ? JSON.parse(savedClients) : initialClients;
+    const saved = localStorage.getItem("tradeflow-clients");
+    return saved ? JSON.parse(saved) : initialClients;
   } catch (error) {
     console.error("Unable to load clients:", error);
     return initialClients;
   }
 };
 
-// Load export orders from localStorage
 const loadExportOrders = () => {
   try {
-    const savedOrders = localStorage.getItem("tradeflow-exports");
-    return savedOrders ? JSON.parse(savedOrders) : [];
-  } catch (error) {
-    console.error("Unable to load export orders:", error);
+    return JSON.parse(localStorage.getItem("tradeflow-exports") || "[]");
+  } catch {
     return [];
   }
 };
 
-// Format date for display
+// Normalize values to identify the same client.
+const normalize = (value) =>
+  String(value || "").trim().toLowerCase();
+
+const getClientType = (oldType, newType) => {
+  if (!oldType) return newType || "Export";
+  if (!newType) return oldType;
+  if (oldType === newType) return oldType;
+  return "Both";
+};
+
+// Find an existing client by company name or email.
+const findExistingClient = (clients, details) => {
+  const company = normalize(details.company);
+  const email = normalize(details.email);
+
+  return clients.find((client) => {
+    const sameCompany =
+      company && normalize(client.company) === company;
+
+    const sameEmail =
+      email && normalize(client.email) === email;
+
+    return sameCompany || sameEmail;
+  });
+};
+
+// Convert an export order into client information.
+const getBuyerDetails = (order) => ({
+  company:
+    order.buyer ||
+    order.buyerName ||
+    order.company ||
+    order.clientName ||
+    "",
+  contact:
+    order.buyerContact ||
+    order.contact ||
+    order.contactPerson ||
+    "",
+  email:
+    order.buyerEmail ||
+    order.email ||
+    "",
+  phone:
+    order.buyerPhone ||
+    order.phone ||
+    "",
+  country:
+    order.buyerCountry ||
+    order.country ||
+    "",
+  type: "Export",
+});
+
+// Automatically add or update buyers from export orders.
+const syncExportClients = (existingClients, orders) => {
+  let updatedClients = [...existingClients];
+
+  orders.forEach((order) => {
+    const details = getBuyerDetails(order);
+
+    if (!details.company.trim()) return;
+
+    const existing = findExistingClient(updatedClients, details);
+
+    if (existing) {
+      updatedClients = updatedClients.map((client) => {
+        if (client.id !== existing.id) return client;
+
+        return {
+          ...client,
+          contact: details.contact || client.contact,
+          email: details.email || client.email,
+          phone: details.phone || client.phone,
+          country: details.country || client.country,
+          type: getClientType(client.type, "Export"),
+          status: "Active",
+        };
+      });
+    } else {
+      updatedClients.push({
+        id: Date.now() + Math.random(),
+        ...details,
+        shipments: 0,
+        status: "Active",
+      });
+    }
+  });
+
+  return updatedClients;
+};
+
 const formatDate = (date) => {
   if (!date) return "—";
 
@@ -106,8 +195,14 @@ const formatDate = (date) => {
 };
 
 function Clients() {
-  const [clients, setClients] = useState(loadClients);
-  const [exportOrders] = useState(loadExportOrders);
+  const [clients, setClients] = useState(() => {
+    const savedClients = loadClients();
+    const exportOrders = loadExportOrders();
+
+    return syncExportClients(savedClients, exportOrders);
+  });
+
+  const [exportOrders, setExportOrders] = useState(loadExportOrders);
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
@@ -116,18 +211,40 @@ function Clients() {
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(emptyForm);
 
-  // Save clients whenever data changes
+  // Save the central client list.
   useEffect(() => {
     localStorage.setItem("tradeflow-clients", JSON.stringify(clients));
   }, [clients]);
 
-  // Calculate order history for each client
+  // Refresh export orders and synchronize buyers.
+  useEffect(() => {
+    const refreshData = () => {
+      const orders = loadExportOrders();
+      setExportOrders(orders);
+
+      setClients((previous) =>
+        syncExportClients(previous, orders)
+      );
+    };
+
+    window.addEventListener("storage", refreshData);
+
+    return () => {
+      window.removeEventListener("storage", refreshData);
+    };
+  }, []);
+
   const getClientHistory = (client) => {
-    const clientOrders = exportOrders.filter(
-      (order) =>
-        (order.buyer || "").trim().toLowerCase() ===
-        (client.company || "").trim().toLowerCase()
-    );
+    const clientOrders = exportOrders.filter((order) => {
+      const buyer =
+        order.buyer ||
+        order.buyerName ||
+        order.company ||
+        order.clientName ||
+        "";
+
+      return normalize(buyer) === normalize(client.company);
+    });
 
     const sortedOrders = [...clientOrders].sort(
       (a, b) => new Date(b.date || 0) - new Date(a.date || 0)
@@ -142,7 +259,6 @@ function Clients() {
     };
   };
 
-  // Search and filter
   const filteredClients = useMemo(() => {
     return clients.filter((client) => {
       const matchesSearch = [
@@ -151,7 +267,7 @@ function Clients() {
         client.email,
         client.country,
       ].some((value) =>
-        (value || "").toLowerCase().includes(search.toLowerCase())
+        normalize(value).includes(normalize(search))
       );
 
       const matchesFilter =
@@ -162,11 +278,13 @@ function Clients() {
   }, [clients, search, filter]);
 
   const exportCount = clients.filter(
-    (client) => client.type === "Export" || client.type === "Both"
+    (client) =>
+      client.type === "Export" || client.type === "Both"
   ).length;
 
   const importCount = clients.filter(
-    (client) => client.type === "Import" || client.type === "Both"
+    (client) =>
+      client.type === "Import" || client.type === "Both"
   ).length;
 
   const openAddForm = () => {
@@ -190,9 +308,28 @@ function Clients() {
     setViewClient(null);
   };
 
-  // Add or update client
+  // Add or update without creating duplicate clients.
   const handleSubmit = (e) => {
     e.preventDefault();
+
+    const company = normalize(form.company);
+    const email = normalize(form.email);
+
+    const duplicate = clients.find(
+      (client) =>
+        client.id !== editingId &&
+        (
+          normalize(client.company) === company ||
+          (email && normalize(client.email) === email)
+        )
+    );
+
+    if (duplicate) {
+      alert(
+        "This client already exists. Please edit the existing client instead."
+      );
+      return;
+    }
 
     if (editingId !== null) {
       setClients((previous) =>
@@ -218,7 +355,6 @@ function Clients() {
     setEditingId(null);
   };
 
-  // Delete client
   const deleteClient = (id) => {
     const confirmed = window.confirm(
       "Are you sure you want to delete this client?"
@@ -239,7 +375,9 @@ function Clients() {
           <div className="clients-breadcrumb">
             Dashboard / Clients
           </div>
+
           <h1>Clients</h1>
+
           <p>
             Manage your export and import clients in one place.
           </p>
@@ -293,6 +431,7 @@ function Clients() {
         <div className="clients-toolbar">
           <div className="clients-search">
             <span>⌕</span>
+
             <input
               type="text"
               placeholder="Search company, contact or country..."
@@ -348,21 +487,23 @@ function Clients() {
 
                     <td>
                       <span
-                        className={`clients-type clients-type-${(client.type || "export").toLowerCase()}`}
+                        className={`clients-type clients-type-${(
+                          client.type || "export"
+                        ).toLowerCase()}`}
                       >
                         {client.type}
                       </span>
                     </td>
 
                     <td>{history.totalOrders}</td>
-
                     <td>{client.shipments || 0}</td>
-
                     <td>{history.lastOrderDate}</td>
 
                     <td>
                       <span
-                        className={`clients-status clients-status-${(client.status || "active").toLowerCase()}`}
+                        className={`clients-status clients-status-${(
+                          client.status || "active"
+                        ).toLowerCase()}`}
                       >
                         {client.status}
                       </span>
@@ -427,6 +568,7 @@ function Clients() {
                     ? "Edit Client"
                     : "Add New Client"}
                 </h2>
+
                 <p>Enter the client company information below.</p>
               </div>
 
@@ -443,7 +585,10 @@ function Clients() {
                     required
                     value={form.company}
                     onChange={(e) =>
-                      setForm({ ...form, company: e.target.value })
+                      setForm({
+                        ...form,
+                        company: e.target.value,
+                      })
                     }
                     placeholder="Enter company name"
                   />
@@ -455,7 +600,10 @@ function Clients() {
                     required
                     value={form.contact}
                     onChange={(e) =>
-                      setForm({ ...form, contact: e.target.value })
+                      setForm({
+                        ...form,
+                        contact: e.target.value,
+                      })
                     }
                     placeholder="Enter contact person"
                   />
@@ -468,7 +616,10 @@ function Clients() {
                     type="email"
                     value={form.email}
                     onChange={(e) =>
-                      setForm({ ...form, email: e.target.value })
+                      setForm({
+                        ...form,
+                        email: e.target.value,
+                      })
                     }
                     placeholder="example@company.com"
                   />
@@ -480,7 +631,10 @@ function Clients() {
                     required
                     value={form.phone}
                     onChange={(e) =>
-                      setForm({ ...form, phone: e.target.value })
+                      setForm({
+                        ...form,
+                        phone: e.target.value,
+                      })
                     }
                     placeholder="Enter phone number"
                   />
@@ -492,7 +646,10 @@ function Clients() {
                     required
                     value={form.country}
                     onChange={(e) =>
-                      setForm({ ...form, country: e.target.value })
+                      setForm({
+                        ...form,
+                        country: e.target.value,
+                      })
                     }
                     placeholder="Enter country"
                   />
@@ -503,7 +660,10 @@ function Clients() {
                   <select
                     value={form.type}
                     onChange={(e) =>
-                      setForm({ ...form, type: e.target.value })
+                      setForm({
+                        ...form,
+                        type: e.target.value,
+                      })
                     }
                   >
                     <option value="Export">Export</option>

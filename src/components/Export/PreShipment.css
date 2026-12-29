@@ -511,3 +511,354 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Product line editor */
+
+.pre-product-lines {
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid #e5eaf0;
+}
+
+.pre-product-lines-heading,
+.pre-product-line-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pre-product-lines-heading h4 {
+  margin: 0 0 5px;
+  font-size: 16px;
+  color: #172b35;
+}
+
+.pre-product-lines-heading p {
+  margin: 0;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.pre-product-line-card {
+  margin-top: 18px;
+  padding: 18px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fbfcfd;
+}
+
+.pre-product-line-title {
+  margin-bottom: 16px;
+}
+
+.pre-product-line-title strong {
+  color: #243746;
+  font-size: 14px;
+}
+
+.pre-remove-line-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  color: #dc4545;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.pre-invoice-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 18px;
+  padding: 16px;
+  border-radius: 8px;
+  background: #f1f6fa;
+  color: #243746;
+}
+
+.pre-invoice-total strong {
+  font-size: 18px;
+}
+
+@media (max-width: 600px) {
+  .pre-product-line-card {
+    padding: 12px;
+  }
+
+  .pre-invoice-total {
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+}
+
+/* =================================
+   STATUS ROW
+================================= */
+
+.pre-status-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 20px;
+  border: 1px solid #e6ecee;
+  border-radius: 6px;
+  background: #f9fbfc;
+}
+
+.pre-status-row span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #687983;
+  font-size: 12px;
+}
+
+.pre-status-row strong {
+  color: #087f77;
+  font-weight: 650;
+}
+
+/* =================================
+   WORKFLOW INFORMATION
+================================= */
+
+.pre-workflow-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px 15px;
+  margin-bottom: 22px;
+  border: 1px solid #dcebe9;
+  border-radius: 6px;
+  background: #f1f8f7;
+  color: #456c68;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.pre-workflow-note svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: #07877e;
+}
+
+/* =================================
+   PRODUCT LINE EDITOR
+================================= */
+
+.pre-product-lines {
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid #e5eaf0;
+}
+
+.pre-product-lines-heading,
+.pre-product-line-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pre-product-lines-heading h4 {
+  margin: 0 0 5px;
+  color: #172b35;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.pre-product-lines-heading p {
+  margin: 0;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.pre-product-line-card {
+  margin-top: 18px;
+  padding: 18px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fbfcfd;
+}
+
+.pre-product-line-title {
+  margin-bottom: 16px;
+}
+
+.pre-product-line-title strong {
+  color: #243746;
+  font-size: 14px;
+}
+
+.pre-remove-line-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #dc4545;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.pre-remove-line-btn:hover {
+  background: #fff0f0;
+}
+
+/* =================================
+   INVOICE TOTAL
+================================= */
+
+.pre-invoice-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 16px;
+  border: 1px solid #dce9e8;
+  border-radius: 8px;
+  background: #f1f8f7;
+  color: #243746;
+  font-size: 13px;
+}
+
+.pre-invoice-total strong {
+  color: #087f77;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* =================================
+   UPLOAD SECTION
+================================= */
+
+.pre-upload-section {
+  margin-top: 24px;
+  padding: 20px;
+  border: 1px dashed #cbdcda;
+  border-radius: 8px;
+  background: #f8fbfa;
+}
+
+.pre-upload-section h4 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 8px;
+  color: #263d46;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.pre-upload-section h4 svg {
+  color: #087f77;
+}
+
+.pre-upload-section p {
+  margin: 0 0 16px;
+  color: #7b8a91;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.pre-upload-label {
+  width: fit-content;
+  margin: 0;
+  cursor: pointer;
+}
+
+.pre-upload-label:hover {
+  background: #066b65;
+}
+
+/* =================================
+   FORM HEADING BUTTON
+================================= */
+
+.pre-form-heading > div:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+
+.pre-form-heading > button {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+/* =================================
+   MESSAGE IMPROVEMENTS
+================================= */
+
+.pre-success-message {
+  align-items: flex-start;
+  line-height: 1.5;
+}
+
+.pre-success-message svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+/* =================================
+   RESPONSIVE ADDITIONS
+================================= */
+
+@media (max-width: 760px) {
+  .pre-form-heading {
+    flex-wrap: wrap;
+  }
+
+  .pre-form-heading > button {
+    margin-left: 0;
+  }
+
+  .pre-status-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .pre-product-lines-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .pre-product-lines-heading button {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 480px) {
+  .pre-product-line-card {
+    padding: 12px;
+  }
+
+  .pre-product-line-title {
+    align-items: flex-start;
+  }
+
+  .pre-invoice-total {
+    flex-wrap: wrap;
+  }
+
+  .pre-upload-section {
+    padding: 15px;
+  }
+
+  .pre-upload-label {
+    width: 100%;
+  }
+}
