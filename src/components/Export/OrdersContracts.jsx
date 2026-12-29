@@ -31,7 +31,38 @@ const PAYMENT_OPTIONS = [
   "Advance + LC",
   "D/P",
   "D/A",
+  "Open Account / Credit",
   "After Shipment (No LC)"
+];
+
+const COUNTRIES = [
+  "United States",
+  "United Kingdom",
+  "United Arab Emirates",
+  "Vietnam",
+  "Singapore",
+  "Germany",
+  "France",
+  "Japan",
+  "Australia",
+  "India"
+];
+
+const PORTS = [
+  "Nhava Sheva",
+  "Mumbai",
+  "Chennai",
+  "Kolkata",
+  "Mundra",
+  "Visakhapatnam",
+  "Cochin",
+  "Tuticorin",
+  "Jebel Ali",
+  "Singapore",
+  "Hamburg",
+  "Rotterdam",
+  "Los Angeles",
+  "New York"
 ];
 
 const INCOTERMS = [
@@ -49,7 +80,7 @@ const INCOTERMS = [
 ];
 
 const requiresCreditPeriod = terms =>
-  ["D/P", "D/A"].includes(terms);
+  ["D/A", "Open Account / Credit"].includes(terms);
 
 const hasLetterOfCredit = terms =>
   ["LC", "Letter of Credit", "Advance + LC"].includes(terms);
@@ -122,9 +153,7 @@ const documentForms = [
         type: "date",
         required: true
       },
-
       ...exporterFields,
-
       {
         name: "buyerName",
         label: "Client / Importer Name",
@@ -277,11 +306,15 @@ const documentForms = [
       {
         name: "destinationCountry",
         label: "Destination Country",
+        type: "select",
+        options: COUNTRIES,
         required: true
       },
       {
         name: "destinationPort",
         label: "Destination Port",
+        type: "select",
+        options: PORTS,
         required: true
       },
       {
@@ -320,9 +353,7 @@ const documentForms = [
         type: "date",
         required: true
       },
-
       ...exporterFields,
-
       {
         name: "buyerName",
         label: "Client / Importer Name",
@@ -392,11 +423,15 @@ const documentForms = [
       {
         name: "destinationCountry",
         label: "Destination Country",
+        type: "select",
+        options: COUNTRIES,
         required: true
       },
       {
         name: "destinationPort",
         label: "Destination Port",
+        type: "select",
+        options: PORTS,
         required: true
       },
       {
@@ -442,9 +477,7 @@ const documentForms = [
         type: "date",
         required: true
       },
-
       ...exporterFields,
-
       {
         name: "buyerName",
         label: "Client / Importer Name",
@@ -777,9 +810,7 @@ const getInitialData = (
       shipment?.creditPeriodDays || ""
   };
 
-  // ========================================
   // E05 - QUOTATION
-  // ========================================
 
   if (documentId === "E05") {
     return {
@@ -806,10 +837,7 @@ const getInitialData = (
     };
   }
 
-  // ========================================
   // E06 - PURCHASE ORDER
-  // Autofill from saved quotation
-  // ========================================
 
   if (documentId === "E06") {
     return {
@@ -896,9 +924,7 @@ const getInitialData = (
     };
   }
 
-  // ========================================
   // E07 - PROFORMA INVOICE
-  // ========================================
 
   if (documentId === "E07") {
     const source = purchaseOrderConfirmed
@@ -980,9 +1006,7 @@ const getInitialData = (
     };
   }
 
-  // ========================================
   // E08 - EXPORT SALES CONTRACT
-  // ========================================
 
   if (documentId === "E08") {
     const source = proformaGenerated
@@ -1059,9 +1083,7 @@ const getInitialData = (
     };
   }
 
-  // ========================================
   // E09 - LETTER OF CREDIT
-  // ========================================
 
   return {
     ...base,
@@ -1155,7 +1177,7 @@ function OrdersContracts({
   }, [availableForms, activeForm]);
 
   // ==========================================
-  // LOAD SHIPMENT DOCUMENT DATA
+  // LOAD DOCUMENT DATA
   // ==========================================
 
   useEffect(() => {
@@ -1179,17 +1201,15 @@ function OrdersContracts({
   // COMPLETION COUNT
   // ==========================================
 
-  const completedCount = availableForms.filter(
-    form => {
-      const status = documents?.[form.id]?.status;
+  const completedCount = availableForms.filter(form => {
+    const status = documents?.[form.id]?.status;
 
-      if (form.kind === "created") {
-        return status === "Generated";
-      }
-
-      return status === "Confirmed";
+    if (form.kind === "created") {
+      return status === "Generated";
     }
-  ).length;
+
+    return status === "Confirmed";
+  }).length;
 
   // ==========================================
   // TAB CHANGE
@@ -1265,10 +1285,7 @@ function OrdersContracts({
   // PERSIST DOCUMENT
   // ==========================================
 
-  const persistDocument = (
-    status,
-    extra = {}
-  ) => {
+  const persistDocument = (status, extra = {}) => {
     if (!shipmentId || !onUpdateDocument) {
       setNotice(
         "Shipment connection is missing. Return to Export and select a shipment."
@@ -1279,11 +1296,9 @@ function OrdersContracts({
 
     onUpdateDocument(currentForm.id, {
       status,
-
       data: {
         ...formData
       },
-
       ...extra
     });
 
@@ -1305,22 +1320,17 @@ function OrdersContracts({
   // ==========================================
 
   const validateFields = () => {
-    const requiredFields =
-      currentForm.fields.filter(field => {
-        if (field.name === "creditPeriodDays") {
-          return requiresCreditPeriod(
-            formData.paymentTerms
-          );
-        }
+    const requiredFields = currentForm.fields.filter(field => {
+      if (field.name === "creditPeriodDays") {
+        return requiresCreditPeriod(formData.paymentTerms);
+      }
 
-        return field.required;
-      });
+      return field.required;
+    });
 
     const missing = requiredFields.filter(
       field =>
-        !String(
-          formData[field.name] ?? ""
-        ).trim()
+        !String(formData[field.name] ?? "").trim()
     );
 
     if (missing.length) {
@@ -1346,10 +1356,7 @@ function OrdersContracts({
         value !== null &&
         Number(value) < 0
       ) {
-        setNotice(
-          `${field.label} cannot be negative.`
-        );
-
+        setNotice(`${field.label} cannot be negative.`);
         return false;
       }
     }
@@ -1358,10 +1365,7 @@ function OrdersContracts({
       requiresCreditPeriod(formData.paymentTerms) &&
       Number(formData.creditPeriodDays) <= 0
     ) {
-      setNotice(
-        "Enter a valid credit period in days."
-      );
-
+      setNotice("Enter a valid credit period in days.");
       return false;
     }
 
@@ -1384,7 +1388,6 @@ function OrdersContracts({
       setNotice(
         "Quotation validity date cannot be earlier than quotation date."
       );
-
       return;
     }
 
@@ -1392,10 +1395,16 @@ function OrdersContracts({
       currentForm.id === "E07" &&
       Number(formData.invoiceTotal) <= 0
     ) {
-      setNotice(
-        "Invoice total must be greater than zero."
-      );
+      setNotice("Invoice total must be greater than zero.");
+      return;
+    }
 
+    if (
+      currentForm.id === "E08" &&
+      requiresCreditPeriod(formData.paymentTerms) &&
+      Number(formData.creditPeriodDays) <= 0
+    ) {
+      setNotice("Enter a valid credit period in days.");
       return;
     }
 
@@ -1417,7 +1426,6 @@ function OrdersContracts({
       setNotice(
         `Upload the received ${currentForm.name} before saving the review.`
       );
-
       return;
     }
 
@@ -1452,7 +1460,6 @@ function OrdersContracts({
       setNotice(
         "Only PDF, PNG, JPG and WEBP files are allowed."
       );
-
       event.target.value = "";
       return;
     }
@@ -1460,10 +1467,7 @@ function OrdersContracts({
     const maxSize = 10 * 1024 * 1024;
 
     if (file.size > maxSize) {
-      setNotice(
-        "File size must be 10 MB or less."
-      );
-
+      setNotice("File size must be 10 MB or less.");
       event.target.value = "";
       return;
     }
@@ -1472,7 +1476,6 @@ function OrdersContracts({
       setNotice(
         "Shipment connection is missing. Return to Export and select a shipment."
       );
-
       event.target.value = "";
       return;
     }
@@ -1510,7 +1513,6 @@ function OrdersContracts({
       setNotice(
         "Upload the original document before confirming."
       );
-
       return;
     }
 
@@ -1525,19 +1527,15 @@ function OrdersContracts({
         setNotice(
           "Ship By Date cannot be earlier than Purchase Order Date."
         );
-
         return;
       }
 
-      const orderValue = Number(
-        formData.totalAmount || 0
-      );
+      const orderValue = Number(formData.totalAmount || 0);
 
       if (orderValue <= 0) {
         setNotice(
           "Purchase Order value must be greater than zero."
         );
-
         return;
       }
     }
@@ -1554,23 +1552,23 @@ function OrdersContracts({
         setNotice(
           "LC expiry date cannot be earlier than the latest shipment date."
         );
-
         return;
       }
 
-      const lcAmount = Number(
-        formData.lcAmount || 0
-      );
+      if (formData.currency !== shipment?.currency) {
+        setNotice(
+          "LC currency must match the export order currency."
+        );
+        return;
+      }
 
-      const orderValue = Number(
-        shipment?.value || 0
-      );
+      const lcAmount = Number(formData.lcAmount || 0);
+      const orderValue = Number(shipment?.value || 0);
 
       if (lcAmount < orderValue) {
         setNotice(
           "LC amount cannot be lower than the export order value."
         );
-
         return;
       }
     }
@@ -1637,8 +1635,6 @@ function OrdersContracts({
   return (
     <div className="order-page">
 
-      {/* PAGE HEADER */}
-
       <div className="order-form-header">
         <div>
           <span className="order-eyebrow">
@@ -1658,8 +1654,6 @@ function OrdersContracts({
         </div>
       </div>
 
-      {/* DOCUMENT SUMMARY */}
-
       <div className="order-form-summary">
         <div className="order-summary-icon">
           <FileCheck size={22} />
@@ -1678,14 +1672,11 @@ function OrdersContracts({
         </div>
       </div>
 
-      {/* DOCUMENT TABS */}
-
       <div className="order-form-tabs">
         {availableForms.map(form => {
           const Icon = form.icon;
 
-          const status =
-            documents?.[form.id]?.status;
+          const status = documents?.[form.id]?.status;
 
           const isDone =
             form.kind === "created"
@@ -1697,9 +1688,7 @@ function OrdersContracts({
               key={form.id}
               type="button"
               className={`order-form-tab ${
-                activeForm === form.id
-                  ? "active"
-                  : ""
+                activeForm === form.id ? "active" : ""
               }`}
               onClick={() => handleTabChange(form.id)}
             >
@@ -1721,8 +1710,6 @@ function OrdersContracts({
         })}
       </div>
 
-      {/* ACTIVE DOCUMENT */}
-
       {currentForm && (
         <form
           className="order-form-section"
@@ -1732,9 +1719,6 @@ function OrdersContracts({
               : handleGenerate
           }
         >
-
-          {/* DOCUMENT HEADER */}
-
           <div className="order-form-section-heading">
             <div>
               <span className="order-eyebrow">
@@ -1765,8 +1749,6 @@ function OrdersContracts({
               Autofill available details
             </button>
           </div>
-
-          {/* RECEIVED DOCUMENT UPLOAD */}
 
           {isReceived && (
             <div
@@ -1815,21 +1797,14 @@ function OrdersContracts({
                     {currentDocument.file.name}
                     {" "}(
                     {Math.ceil(
-                      (currentDocument.file.size || 0) /
-                      1024
+                      (currentDocument.file.size || 0) / 1024
                     )} KB)
                   </p>
                 )}
 
-                <p
-                  style={{
-                    marginTop: 6,
-                    fontSize: 12,
-                    color: "#64748b"
-                  }}
-                >
-                  Prototype note: only file metadata
-                  is currently recorded. Permanent file
+                <p className="order-prototype-note">
+                  Prototype note: only file metadata is
+                  currently recorded. Permanent file
                   storage and OCR extraction require
                   backend integration.
                 </p>
@@ -1837,14 +1812,10 @@ function OrdersContracts({
             </div>
           )}
 
-          {/* FORM FIELDS */}
-
           <div className="order-form-grid">
             {currentForm.fields
               .filter(field => {
-                if (
-                  field.name === "creditPeriodDays"
-                ) {
+                if (field.name === "creditPeriodDays") {
                   return requiresCreditPeriod(
                     formData.paymentTerms
                   );
@@ -1856,9 +1827,7 @@ function OrdersContracts({
                 <div
                   key={field.name}
                   className={`order-form-field ${
-                    field.full
-                      ? "order-field-full"
-                      : ""
+                    field.full ? "order-field-full" : ""
                   }`}
                 >
                   <label
@@ -1868,15 +1837,10 @@ function OrdersContracts({
 
                     {(field.required ||
                       (
-                        field.name ===
-                          "creditPeriodDays" &&
-                        requiresCreditPeriod(
-                          formData.paymentTerms
-                        )
+                        field.name === "creditPeriodDays" &&
+                        requiresCreditPeriod(formData.paymentTerms)
                       )) && (
-                      <span className="order-required">
-                        *
-                      </span>
+                      <span className="order-required">*</span>
                     )}
                   </label>
 
@@ -1893,10 +1857,7 @@ function OrdersContracts({
                       </option>
 
                       {field.options.map(option => (
-                        <option
-                          key={option}
-                          value={option}
-                        >
+                        <option key={option} value={option}>
                           {option}
                         </option>
                       ))}
@@ -1928,22 +1889,15 @@ function OrdersContracts({
                       required={
                         field.required ||
                         (
-                          field.name ===
-                            "creditPeriodDays" &&
-                          requiresCreditPeriod(
-                            formData.paymentTerms
-                          )
+                          field.name === "creditPeriodDays" &&
+                          requiresCreditPeriod(formData.paymentTerms)
                         )
                       }
                       min={
-                        field.type === "number"
-                          ? "0"
-                          : undefined
+                        field.type === "number" ? "0" : undefined
                       }
                       step={
-                        field.type === "number"
-                          ? "any"
-                          : undefined
+                        field.type === "number" ? "any" : undefined
                       }
                     />
                   )}
@@ -1951,18 +1905,11 @@ function OrdersContracts({
               ))}
           </div>
 
-          {/* FORM FOOTER */}
-
           <div className="order-form-footer">
-            <span
-              className="order-save-message"
-              role="status"
-            >
+            <span className="order-save-message" role="status">
               {notice && (
                 <>
-                  {saved && (
-                    <CheckCircle2 size={16} />
-                  )}
+                  {saved && <CheckCircle2 size={16} />}
                   {notice}
                 </>
               )}
@@ -1983,13 +1930,7 @@ function OrdersContracts({
             </span>
 
             {isReceived ? (
-              <div
-                style={{
-                  display: "flex",
-                  gap: 10,
-                  flexWrap: "wrap"
-                }}
-              >
+              <div className="order-action-buttons">
                 <button
                   type="submit"
                   className="order-save-button"
@@ -2021,8 +1962,6 @@ function OrdersContracts({
           </div>
         </form>
       )}
-
-      {/* BOTTOM NAVIGATION */}
 
       <div className="order-footer">
         <button

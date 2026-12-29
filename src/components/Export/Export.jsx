@@ -77,7 +77,7 @@ const stages = [
 ];
 
 // --------------------------------------------------
-// PAYMENT METHOD HELPER
+// PAYMENT METHOD HELPERS
 // --------------------------------------------------
 
 const getPaymentMethod = (shipment) => {
@@ -90,6 +90,34 @@ const getPaymentMethod = (shipment) => {
     .trim()
     .toLowerCase()
     .replace(/\s+/g, " ");
+};
+
+const normalizePaymentMethod = (shipment) => {
+  return getPaymentMethod(shipment).replace(/[\s_-]+/g, "");
+};
+
+const isLetterOfCredit = (payment) => {
+  return [
+    "lc",
+    "letterofcredit",
+    "advance+lc",
+    "advanceandlc",
+    "advanceletterofcredit"
+  ].includes(payment);
+};
+
+const isBillOfExchangeRequired = (payment) => {
+  return (
+    isLetterOfCredit(payment) ||
+    [
+      "d/p",
+      "dp",
+      "documentsagainstpayment",
+      "d/a",
+      "da",
+      "documentsagainstacceptance"
+    ].includes(payment)
+  );
 };
 
 // --------------------------------------------------
@@ -112,22 +140,24 @@ const getRequiredExportDocuments = (shipment) => {
     "E17"
   ];
 
-  // LC-related documents
-  const payment = getPaymentMethod(shipment);
+  const payment = normalizePaymentMethod(shipment);
 
-  if (
-    payment === "lc" ||
-    payment === "advance + lc"
-  ) {
-    required.push("E09", "E20");
+  // E09: Letter of Credit document
+  if (isLetterOfCredit(payment)) {
+    required.push("E09");
   }
 
-  // Inspection certificate only when applicable
+  // E20: Bill of Exchange for LC, D/P and D/A
+  if (isBillOfExchangeRequired(payment)) {
+    required.push("E20");
+  }
+
+  // E13: Inspection certificate only when applicable
   if (shipment.inspection) {
     required.push("E13");
   }
 
-  // Insurance certificate only when exporter arranges insurance
+  // E14: Insurance certificate only when exporter arranges insurance
   if (
     shipment.insurance &&
     shipment.insuranceByExporter
@@ -135,7 +165,8 @@ const getRequiredExportDocuments = (shipment) => {
     required.push("E14");
   }
 
-  // Only one transport document applies
+  // E18: Air Waybill
+  // E19: Bill of Lading
   const transport = String(
     shipment.transport || "Sea"
   )
@@ -146,7 +177,7 @@ const getRequiredExportDocuments = (shipment) => {
     transport.includes("air") ? "E18" : "E19"
   );
 
-  // Bank realization document is always required
+  // E21: e-BRC required for every export
   required.push("E21");
 
   return [...new Set(required)];

@@ -1,69 +1,59 @@
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
+
 import {
   ArrowLeft,
-  ArrowRight,
   FileText,
   Save,
   CheckCircle2,
   Receipt,
   Landmark,
   Upload,
-  Paperclip,
   Building2,
-  RefreshCw,
   ShieldCheck,
   AlertCircle,
-  Download,
   X,
-  ClipboardCheck
+  Plus,
+  Trash2,
+  Printer,
+  CreditCard
 } from "lucide-react";
 
 import "./PaymentClosing.css";
 
 const COMPANY_KEY = "tradeflow_company_details";
 
-const documents = [
-  {
-    id: "E20",
-    name: "Bill of Exchange",
-    description: "Create and maintain the export payment bill.",
-    type: "created",
-    icon: Receipt
-  },
-  {
-    id: "E21",
-    name: "e-BRC",
-    description: "Upload and confirm the electronic Bank Realisation Certificate.",
-    type: "received",
-    icon: Landmark
-  }
-];
-
-const initialBillData = {
+const initialBill = {
   billNumber: "",
   billDate: "",
   exporterName: "",
   exporterAddress: "",
   exporterIEC: "",
-  exporterGSTIN: "",
-  exporterEmail: "",
-  exporterPhone: "",
   buyerName: "",
   buyerAddress: "",
   bankName: "",
-  bankReference: "",
   invoiceNumber: "",
   billAmount: "",
   currency: "USD",
   paymentType: "",
   dueDate: "",
   acceptanceStatus: "Pending",
-  paymentStatus: "Pending",
   remarks: ""
 };
 
-const initialEbrcData = {
+const initialPayment = {
+  paymentDate: "",
+  invoiceCurrency: "USD",
+  invoiceAmount: "",
+  inrAmount: "",
+  exchangeRate: "",
+  bankCharges: "0",
+  bankName: "",
+  bankReference: "",
+  remarks: ""
+};
+
+const initialEbrc = {
   ebrcNumber: "",
   certificateDate: "",
   bankName: "",
@@ -74,7 +64,29 @@ const initialEbrcData = {
   remarks: ""
 };
 
-const getCompanyDetails = () => {
+const today = () => {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+};
+
+const isFutureDate = (value) => {
+  return Boolean(value && value > today());
+};
+
+const formatDate = (value) => {
+  if (!value) return "—";
+
+  return new Date(`${value}T00:00:00`).toLocaleDateString("en-IN");
+};
+
+const makeId = (prefix = "REC") =>
+  `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+const readCompany = () => {
   try {
     return JSON.parse(localStorage.getItem(COMPANY_KEY) || "{}");
   } catch {
@@ -82,81 +94,58 @@ const getCompanyDetails = () => {
   }
 };
 
-const getExporterData = (shipment) => {
-  const company = {
-    ...getCompanyDetails(),
-    ...(shipment?.companyDetails || {})
-  };
+const getData = (record) =>
+  record?.formData || record?.data || record?.reviewData || {};
 
-  return {
-    exporterName: company.companyName || company.name || "",
-    exporterAddress: company.address || "",
-    exporterIEC: company.iecNumber || company.iec || "",
-    exporterGSTIN: company.gstin || company.gstNumber || "",
-    exporterEmail: company.email || "",
-    exporterPhone: company.phone || company.mobile || ""
-  };
-};
-
-const getDocumentData = (document) => {
-  if (!document) return {};
-  return (
-    document.formData ||
-    document.data ||
-    document.reviewData ||
-    {}
-  );
-};
-
-const getPaymentMethod = (shipment) => {
-  return String(
+const getPaymentMethod = (shipment) =>
+  String(
     shipment?.payment ||
     shipment?.paymentTerms ||
     shipment?.paymentMethod ||
     ""
-  )
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, " ");
-};
+  ).trim().toLowerCase();
 
 const isBillRequired = (shipment) => {
-  const payment = getPaymentMethod(shipment);
+  const method = getPaymentMethod(shipment);
+  const normalized = method.replace(/[^a-z0-9]/g, "");
 
   return (
-    payment === "lc" ||
-    payment === "advance + lc" ||
-    payment === "advance+lc" ||
-    payment.includes("letter of credit") ||
-    payment.includes("lc")
+    normalized.includes("letterofcredit") ||
+    /(^|[^a-z])lc([^a-z]|$)/i.test(method) ||
+    normalized.includes("documentsagainstpayment") ||
+    normalized === "dp" ||
+    normalized.includes("documentsagainstacceptance") ||
+    normalized === "da"
   );
 };
 
-const isFutureDate = (date) => {
-  if (!date) return false;
+const readFileAsDataUrl = (file) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
 
-  const selected = new Date(`${date}T00:00:00`);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () =>
+      reject(new Error("Unable to read the selected file."));
 
-  return selected > today;
-};
-
-const formatDate = (date) => {
-  if (!date) return "—";
-
-  return new Date(`${date}T00:00:00`).toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric"
+    reader.readAsDataURL(file);
   });
-};
 
-const getStatus = (document) => document?.status || "Pending";
+const validateFile = (file, documentName) => {
+  const allowedTypes = [
+    "application/pdf",
+    "image/jpeg",
+    "image/png"
+  ];
 
-const getAttachmentName = (attachment) => {
-  if (!attachment) return "";
-  return attachment.name || attachment.fileName || "Attached document";
+  if (!allowedTypes.includes(file.type)) {
+    return `${documentName} must be a PDF, JPG, or PNG file.`;
+  }
+
+  if (file.size > 2 * 1024 * 1024) {
+    return "Please select a file smaller than 2 MB.";
+  }
+
+  return "";
 };
 
 export default function PaymentClosing({
@@ -169,141 +158,212 @@ export default function PaymentClosing({
   onPrevious,
   onFinish
 }) {
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [activeTab, setActiveTab] = useState("payments");
 
-  const [billData, setBillData] = useState(initialBillData);
-  const [ebrcData, setEbrcData] = useState(initialEbrcData);
+  const [billData, setBillData] = useState(initialBill);
+  const [billStatus, setBillStatus] = useState("Pending");
 
-  const [attachments, setAttachments] = useState({
-    E20: null,
-    E21: null
-  });
+  const [payments, setPayments] = useState([]);
+  const [ebrcRecords, setEbrcRecords] = useState([]);
 
-  const [localDocuments, setLocalDocuments] = useState({});
+  const [activePaymentId, setActivePaymentId] = useState("");
+
+  const [paymentForm, setPaymentForm] = useState(initialPayment);
+  const [ebrcForm, setEbrcForm] = useState(initialEbrc);
+
+  const [bankAdvice, setBankAdvice] = useState(null);
+  const [ebrcFile, setEbrcFile] = useState(null);
+
+  const [removeBankAdvice, setRemoveBankAdvice] = useState(false);
+  const [removeEbrcFile, setRemoveEbrcFile] = useState(false);
+
   const [savedMessage, setSavedMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const currentDocument = documents[activeIndex];
-  const currentId = currentDocument.id;
-
   const billRequired = isBillRequired(shipment);
 
+  // Load saved shipment information
   useEffect(() => {
     if (!shipment) return;
 
-    const savedDocuments = shipment.documents || {};
-    const savedBill = getDocumentData(savedDocuments.E20);
-    const savedEbrc = getDocumentData(savedDocuments.E21);
+    const company = {
+      ...readCompany(),
+      ...(shipment.companyDetails || {})
+    };
 
-    const exporter = getExporterData(shipment);
+    const savedBill = getData(shipment.documents?.E20);
+
+    const savedPayments =
+      shipment.paymentDetails?.payments ||
+      shipment.paymentDetails?.records ||
+      [];
+
+    const savedEbrcs =
+      getData(shipment.documents?.E21).records || [];
+
+    const exporterAddress =
+      company.address ||
+      [
+        company.addressLine1,
+        company.addressLine2,
+        company.city,
+        company.state,
+        company.pinCode
+      ]
+        .filter(Boolean)
+        .join(", ");
 
     setBillData({
-      ...initialBillData,
-      ...exporter,
+      ...initialBill,
+      exporterName: company.companyName || company.name || "",
+      exporterAddress,
+      exporterIEC: company.iecNumber || company.iec || "",
+      buyerName:
+        shipment.buyerName ||
+        shipment.buyer ||
+        shipment.companyName ||
+        shipment.clientName ||
+        "",
       ...savedBill
     });
 
-    setEbrcData({
-      ...initialEbrcData,
-      ...savedEbrc
-    });
+    setBillStatus(shipment.documents?.E20?.status || "Pending");
 
-    setAttachments({
-      E20: savedDocuments.E20?.attachment || null,
-      E21: savedDocuments.E21?.attachment || null
-    });
+    setPayments(
+      Array.isArray(savedPayments) ? savedPayments : []
+    );
 
-    setLocalDocuments(savedDocuments);
-    setSavedMessage("");
+    setEbrcRecords(
+      Array.isArray(savedEbrcs) ? savedEbrcs : []
+    );
+
+    setActivePaymentId("");
+    setPaymentForm(initialPayment);
+    setEbrcForm(initialEbrc);
+
+    setBankAdvice(null);
+    setEbrcFile(null);
+
+    setRemoveBankAdvice(false);
+    setRemoveEbrcFile(false);
+
+    setActiveTab("payments");
     setErrorMessage("");
+    setSavedMessage("");
   }, [shipment?.id, shipmentId]);
 
-  const updateBillField = (field, value) => {
-    setBillData((previous) => ({
-      ...previous,
-      [field]: value
-    }));
+  const activePayment = payments.find(
+    (payment) => payment.id === activePaymentId
+  );
+
+  const activeEbrc = ebrcRecords.find(
+    (record) => record.paymentId === activePaymentId
+  );
+
+  const confirmedEbrcCount = ebrcRecords.filter(
+    (record) => record.status === "Confirmed"
+  ).length;
+
+  const allPaymentsHaveEbrc =
+    payments.length > 0 &&
+    payments.every((payment) =>
+      ebrcRecords.some(
+        (record) =>
+          record.paymentId === payment.id &&
+          record.status === "Confirmed"
+      )
+    );
+
+  const billComplete =
+    !billRequired ||
+    ["Generated", "Confirmed"].includes(billStatus);
+
+  const paymentComplete =
+    payments.length > 0 && allPaymentsHaveEbrc;
+
+  const allRequiredCompleted =
+    billComplete && paymentComplete;
+
+  const completedCount =
+    (billRequired && billComplete ? 1 : 0) +
+    (payments.length > 0 ? 1 : 0) +
+    (paymentComplete ? 1 : 0);
+
+  const requiredCount = (billRequired ? 1 : 0) + 2;
+
+  const progress = Math.round(
+    (completedCount / requiredCount) * 100
+  );
+
+  const showMessage = (message) => {
+    setSavedMessage(message);
     setErrorMessage("");
+  };
+
+  const showError = (message) => {
+    setErrorMessage(message);
     setSavedMessage("");
   };
 
-  const updateEbrcField = (field, value) => {
-    setEbrcData((previous) => ({
-      ...previous,
-      [field]: value
-    }));
-    setErrorMessage("");
-    setSavedMessage("");
-  };
+  // Save payment records in shipment
+  const persistPayments = (nextPayments) => {
+    setPayments(nextPayments);
 
-  const updateLocalDocument = (documentId, payload) => {
-    setLocalDocuments((previous) => ({
-      ...previous,
-      [documentId]: {
-        ...(previous[documentId] || {}),
-        ...payload
-      }
-    }));
-
-    if (typeof onUpdateDocument === "function") {
-      onUpdateDocument(documentId, payload);
-    }
-  };
-
-  const updateShipmentPaymentDetails = (payload) => {
     if (typeof onUpdateShipment === "function") {
       onUpdateShipment({
-        paymentDetails: payload
+        paymentDetails: {
+          payments: nextPayments,
+          totalPayments: nextPayments.length,
+          updatedAt: new Date().toISOString()
+        }
       });
     }
   };
 
-  const handleAttachment = (documentId, event) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
+  // Save payment-wise e-BRC records
+  const persistEbrcs = (
+    nextRecords,
+    paymentList = payments
+  ) => {
+    setEbrcRecords(nextRecords);
 
-    const allowedTypes = [
-      "application/pdf",
-      "image/jpeg",
-      "image/png"
-    ];
+    const allConfirmed =
+      paymentList.length > 0 &&
+      paymentList.every((payment) =>
+        nextRecords.some(
+          (record) =>
+            record.paymentId === payment.id &&
+            record.status === "Confirmed"
+        )
+      );
 
-    if (!allowedTypes.includes(file.type)) {
-      setErrorMessage("Please upload a PDF, JPG, or PNG file.");
-      event.target.value = "";
-      return;
-    }
-
-    if (file.size > 10 * 1024 * 1024) {
-      setErrorMessage("File size must be less than 10 MB.");
-      event.target.value = "";
-      return;
-    }
-
-    const fileInfo = {
-      name: file.name,
-      fileName: file.name,
-      size: file.size,
-      type: file.type,
-      uploadedAt: new Date().toISOString()
+    const payload = {
+      status: allConfirmed
+        ? "Confirmed"
+        : nextRecords.length > 0
+          ? "Uploaded"
+          : "Pending",
+      type: "received",
+      data: {
+        records: nextRecords
+      },
+      reviewData: {
+        records: nextRecords
+      },
+      updatedAt: new Date().toISOString()
     };
 
-    setAttachments((previous) => ({
-      ...previous,
-      [documentId]: fileInfo
-    }));
-
-    setErrorMessage("");
-    setSavedMessage(
-      "File selected. Save the document to update its record."
-    );
+    if (typeof onUpdateDocument === "function") {
+      onUpdateDocument("E21", payload);
+    }
   };
 
-  const removeAttachment = (documentId) => {
-    setAttachments((previous) => ({
+  // Bill of Exchange
+  const handleBillChange = (field, value) => {
+    setBillData((previous) => ({
       ...previous,
-      [documentId]: null
+      [field]: value
     }));
 
     setSavedMessage("");
@@ -315,9 +375,9 @@ export default function PaymentClosing({
       ["billNumber", "Bill number"],
       ["billDate", "Bill date"],
       ["exporterName", "Exporter name"],
+      ["invoiceNumber", "Invoice number"],
       ["buyerName", "Buyer name"],
       ["bankName", "Bank name"],
-      ["invoiceNumber", "Invoice number"],
       ["billAmount", "Bill amount"],
       ["currency", "Currency"],
       ["paymentType", "Payment type"],
@@ -338,14 +398,256 @@ export default function PaymentClosing({
       return "Bill date cannot be in the future.";
     }
 
-    if (isFutureDate(billData.dueDate)) {
-      return "Due date cannot be in the future.";
+    // Due date can be in the future.
+    return "";
+  };
+
+  const handleGenerateBill = () => {
+    const error = validateBill();
+
+    if (error) {
+      showError(error);
+      return;
+    }
+
+    const payload = {
+      status: "Generated",
+      type: "created",
+      data: { ...billData },
+      formData: { ...billData },
+      generatedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+
+    if (typeof onUpdateDocument === "function") {
+      onUpdateDocument("E20", payload);
+    }
+
+    setBillStatus("Generated");
+
+    showMessage(
+      "Bill of Exchange details saved. Use Print to save it as PDF."
+    );
+  };
+
+  const handlePrintBill = () => {
+    const error = validateBill();
+
+    if (error) {
+      showError(error);
+      return;
+    }
+
+    if (billStatus !== "Generated") {
+      showError("Generate the Bill of Exchange before printing.");
+      return;
+    }
+
+    window.print();
+  };
+
+  // Payment form
+  const handlePaymentChange = (field, value) => {
+    setPaymentForm((previous) => ({
+      ...previous,
+      [field]: value
+    }));
+
+    setSavedMessage("");
+    setErrorMessage("");
+  };
+
+  const validatePayment = () => {
+    const requiredFields = [
+      ["paymentDate", "Payment date"],
+      ["invoiceCurrency", "Invoice currency"],
+      ["invoiceAmount", "Invoice currency amount"],
+      ["inrAmount", "INR amount"],
+      ["exchangeRate", "Exchange rate"],
+      ["bankName", "Bank name"],
+      ["bankReference", "Bank payment reference"]
+    ];
+
+    for (const [field, label] of requiredFields) {
+      if (!String(paymentForm[field] || "").trim()) {
+        return `${label} is required.`;
+      }
+    }
+
+    if (isFutureDate(paymentForm.paymentDate)) {
+      return "Payment date cannot be in the future.";
+    }
+
+    if (Number(paymentForm.invoiceAmount) <= 0) {
+      return "Invoice currency amount must be greater than zero.";
+    }
+
+    if (Number(paymentForm.inrAmount) <= 0) {
+      return "INR amount must be greater than zero.";
+    }
+
+    if (Number(paymentForm.exchangeRate) <= 0) {
+      return "Exchange rate must be greater than zero.";
+    }
+
+    if (Number(paymentForm.bankCharges || 0) < 0) {
+      return "Bank charges cannot be negative.";
     }
 
     return "";
   };
 
+  const handleBankAdvice = async (event) => {
+    const file = event.target.files?.[0];
+
+    if (!file) return;
+
+    const fileError = validateFile(file, "Bank Payment Advice");
+
+    if (fileError) {
+      showError(fileError);
+      event.target.value = "";
+      return;
+    }
+
+    try {
+      const fileData = await readFileAsDataUrl(file);
+
+      setBankAdvice({
+        name: file.name,
+        size: file.size,
+        type: file.type,
+        fileData,
+        uploadedAt: new Date().toISOString()
+      });
+
+      setRemoveBankAdvice(false);
+
+      showMessage(
+        "Bank Payment Advice attached. Save the payment record."
+      );
+    } catch {
+      showError("Unable to read the selected file.");
+    }
+
+    event.target.value = "";
+  };
+
+  const handleSavePayment = () => {
+    const error = validatePayment();
+
+    if (error) {
+      showError(error);
+      return;
+    }
+
+    setSaving(true);
+
+    const paymentId = activePaymentId || makeId("PAY");
+
+    const existingPayment = payments.find(
+      (payment) => payment.id === paymentId
+    );
+
+    const payment = {
+      ...paymentForm,
+      id: paymentId,
+      bankCharges: paymentForm.bankCharges || "0",
+      bankAdvice: removeBankAdvice
+        ? null
+        : bankAdvice || existingPayment?.bankAdvice || null,
+      status: "Recorded",
+      recordedAt:
+        existingPayment?.recordedAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+
+    const exists = payments.some(
+      (item) => item.id === paymentId
+    );
+
+    const nextPayments = exists
+      ? payments.map((item) =>
+          item.id === paymentId ? payment : item
+        )
+      : [...payments, payment];
+
+    persistPayments(nextPayments);
+
+    setActivePaymentId(paymentId);
+    setBankAdvice(payment.bankAdvice);
+    setRemoveBankAdvice(false);
+    setSaving(false);
+
+    showMessage(
+      "Payment record saved successfully. You can now add its e-BRC."
+    );
+  };
+
+  const handleNewPayment = () => {
+    setActivePaymentId("");
+    setPaymentForm(initialPayment);
+    setBankAdvice(null);
+    setRemoveBankAdvice(false);
+
+    setActiveTab("payments");
+    setErrorMessage("");
+    setSavedMessage("");
+  };
+
+  const handleEditPayment = (payment) => {
+    setActivePaymentId(payment.id);
+
+    setPaymentForm({
+      ...initialPayment,
+      ...payment
+    });
+
+    setBankAdvice(payment.bankAdvice || null);
+    setRemoveBankAdvice(false);
+
+    setActiveTab("payments");
+    setErrorMessage("");
+    setSavedMessage("");
+  };
+
+  const handleDeletePayment = (paymentId) => {
+    const nextPayments = payments.filter(
+      (payment) => payment.id !== paymentId
+    );
+
+    const nextEbrcs = ebrcRecords.filter(
+      (record) => record.paymentId !== paymentId
+    );
+
+    persistPayments(nextPayments);
+    persistEbrcs(nextEbrcs, nextPayments);
+
+    if (activePaymentId === paymentId) {
+      handleNewPayment();
+    }
+
+    showMessage(
+      "Payment record and its linked e-BRC record removed."
+    );
+  };
+
+  // e-BRC
+  const handleEbrcChange = (field, value) => {
+    setEbrcForm((previous) => ({
+      ...previous,
+      [field]: value
+    }));
+
+    setSavedMessage("");
+    setErrorMessage("");
+  };
+
   const validateEbrc = () => {
+    if (!activePayment) {
+      return "Select a saved payment record before adding an e-BRC.";
+    }
+
     const requiredFields = [
       ["ebrcNumber", "e-BRC number"],
       ["certificateDate", "Certificate date"],
@@ -357,195 +659,153 @@ export default function PaymentClosing({
     ];
 
     for (const [field, label] of requiredFields) {
-      if (!String(ebrcData[field] || "").trim()) {
+      if (!String(ebrcForm[field] || "").trim()) {
         return `${label} is required.`;
       }
     }
 
-    if (Number(ebrcData.realisedAmount) <= 0) {
+    if (Number(ebrcForm.realisedAmount) <= 0) {
       return "Realised amount must be greater than zero.";
     }
 
-    if (isFutureDate(ebrcData.certificateDate)) {
-      return "Certificate date cannot be in the future.";
-    }
-
-    if (isFutureDate(ebrcData.realisationDate)) {
-      return "Realisation date cannot be in the future.";
+    if (
+      isFutureDate(ebrcForm.certificateDate) ||
+      isFutureDate(ebrcForm.realisationDate)
+    ) {
+      return "e-BRC dates cannot be in the future.";
     }
 
     return "";
   };
 
-  const handleSaveBill = () => {
-    const validationError = validateBill();
+  const handleEbrcFile = async (event) => {
+    const file = event.target.files?.[0];
 
-    if (validationError) {
-      setErrorMessage(validationError);
-      setSavedMessage("");
+    if (!file) return;
+
+    const fileError = validateFile(file, "e-BRC");
+
+    if (fileError) {
+      showError(fileError);
+      event.target.value = "";
       return;
     }
 
-    setSaving(true);
+    try {
+      const fileData = await readFileAsDataUrl(file);
 
-    const payload = {
-      status: "Generated",
-      type: "created",
-      data: { ...billData },
-      formData: { ...billData },
-      attachment: attachments.E20,
-      generatedAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
+      setEbrcFile({
+        name: file.name,
+        size: file.size,
+        type: file.type,
+        fileData,
+        uploadedAt: new Date().toISOString()
+      });
+
+      setRemoveEbrcFile(false);
+
+      showMessage(
+        "e-BRC file attached. Save and confirm after verification."
+      );
+    } catch {
+      showError("Unable to read the selected file.");
+    }
+
+    event.target.value = "";
+  };
+
+  const handleSaveEbrc = (confirm = false) => {
+    const error = validateEbrc();
+
+    if (error) {
+      showError(error);
+      return;
+    }
+
+    const attachment = removeEbrcFile
+      ? null
+      : ebrcFile || activeEbrc?.attachment || null;
+
+    if (!attachment) {
+      showError("Attach the actual e-BRC document before saving.");
+      return;
+    }
+
+    const record = {
+      id: activeEbrc?.id || makeId("EBRC"),
+      paymentId: activePayment.id,
+      paymentDate: activePayment.paymentDate,
+      ...ebrcForm,
+      attachment,
+      status: confirm ? "Confirmed" : "Uploaded",
+      uploadedAt:
+        activeEbrc?.uploadedAt || new Date().toISOString(),
+      confirmedAt: confirm
+        ? new Date().toISOString()
+        : null
     };
 
-    updateLocalDocument("E20", payload);
+    const exists = ebrcRecords.some(
+      (item) => item.paymentId === activePayment.id
+    );
 
-    updateShipmentPaymentDetails({
-      billNumber: billData.billNumber,
-      billAmount: billData.billAmount,
-      currency: billData.currency,
-      paymentStatus: billData.paymentStatus
+    const nextRecords = exists
+      ? ebrcRecords.map((item) =>
+          item.paymentId === activePayment.id ? record : item
+        )
+      : [...ebrcRecords, record];
+
+    persistEbrcs(nextRecords);
+
+    setEbrcFile(attachment);
+    setRemoveEbrcFile(false);
+
+    showMessage(
+      confirm
+        ? "e-BRC confirmed for this payment."
+        : "e-BRC details saved. Verify and confirm the record."
+    );
+  };
+
+  const openEbrcForPayment = (payment) => {
+    setActivePaymentId(payment.id);
+
+    const record = ebrcRecords.find(
+      (item) => item.paymentId === payment.id
+    );
+
+    setEbrcForm({
+      ...initialEbrc,
+      ...(record || {})
     });
 
-    setSaving(false);
+    setEbrcFile(record?.attachment || null);
+    setRemoveEbrcFile(false);
+
+    setActiveTab("ebrc");
     setErrorMessage("");
-    setSavedMessage("Bill of Exchange generated successfully.");
+    setSavedMessage("");
   };
 
-  const handleSaveEbrcReview = () => {
-    const validationError = validateEbrc();
-
-    if (validationError) {
-      setErrorMessage(validationError);
-      setSavedMessage("");
-      return;
-    }
-
-    setSaving(true);
-
-    const payload = {
-      status: "Uploaded",
-      type: "received",
-      data: { ...ebrcData },
-      reviewData: { ...ebrcData },
-      attachment: attachments.E21,
-      uploadedAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    };
-
-    updateLocalDocument("E21", payload);
-
-    setSaving(false);
-    setErrorMessage("");
-    setSavedMessage(
-      "e-BRC details saved. Confirm the document after verification."
-    );
-  };
-
-  const handleConfirmEbrc = () => {
-    const validationError = validateEbrc();
-
-    if (validationError) {
-      setErrorMessage(validationError);
-      setSavedMessage("");
-      return;
-    }
-
-    if (!attachments.E21) {
-      setErrorMessage("Please attach the e-BRC file before confirming.");
-      setSavedMessage("");
-      return;
-    }
-
-    setSaving(true);
-
-    const payload = {
-      status: "Confirmed",
-      type: "received",
-      data: { ...ebrcData },
-      reviewData: { ...ebrcData },
-      attachment: attachments.E21,
-      confirmedAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    };
-
-    updateLocalDocument("E21", payload);
-
-    setSaving(false);
-    setErrorMessage("");
-    setSavedMessage("e-BRC confirmed successfully.");
-  };
-
-  const getDocumentRecord = (documentId) => {
-    return (
-      localDocuments[documentId] ||
-      shipment?.documents?.[documentId] ||
-      {}
-    );
-  };
-
-  const isDocumentComplete = (documentId) => {
-    const status = getStatus(getDocumentRecord(documentId));
-
-    if (documentId === "E20") {
-      return ["Generated", "Confirmed"].includes(status);
-    }
-
-    if (documentId === "E21") {
-      return status === "Confirmed";
-    }
-
-    return false;
-  };
-
-  const requiredDocuments = useMemo(() => {
-    return billRequired ? ["E20", "E21"] : ["E21"];
-  }, [billRequired]);
-
-  const completedCount = requiredDocuments.filter(
-    (id) => isDocumentComplete(id)
-  ).length;
-
-  const allRequiredCompleted =
-    requiredDocuments.length > 0 &&
-    completedCount === requiredDocuments.length;
-
-  const canFinishExport = allRequiredCompleted && canFinish;
-
-  const progress = requiredDocuments.length
-    ? Math.round((completedCount / requiredDocuments.length) * 100)
-    : 0;
-
-  const getStatusClass = (status) => {
-    if (status === "Confirmed" || status === "Generated") {
-      return "status-completed";
-    }
-
-    if (status === "Uploaded") {
-      return "status-uploaded";
-    }
-
-    return "status-pending";
-  };
-
+  // Finish export
   const handleFinish = () => {
-    if (!canFinishExport) {
-      setErrorMessage(
-        "Complete all required payment documents and previous export stages before finishing."
+    if (!canFinish) {
+      showError(
+        "Please complete all previous export stages before finishing."
       );
-      setSavedMessage("");
+      return;
+    }
+
+    if (!allRequiredCompleted) {
+      showError(
+        "Record at least one payment and confirm an e-BRC for every payment. Generate the required Bill of Exchange as well."
+      );
       return;
     }
 
     if (typeof onFinish === "function") {
       onFinish();
     }
-  };
-
-  const goToDocument = (index) => {
-    setActiveIndex(index);
-    setSavedMessage("");
-    setErrorMessage("");
   };
 
   const handleBack = () => {
@@ -556,9 +816,9 @@ export default function PaymentClosing({
     }
   };
 
+  // Reusable form field
   const renderField = (
     label,
-    field,
     value,
     onChange,
     options = {}
@@ -567,88 +827,431 @@ export default function PaymentClosing({
       type = "text",
       required = false,
       placeholder = "",
-      disabled = false,
-      rows = 3,
-      choices = null,
-      min = undefined,
-      step = undefined
+      choices = [],
+      min,
+      step,
+      maxDate = false
     } = options;
 
     return (
-      <div className="payment-form-group" key={field}>
-        <label htmlFor={field}>
+      <div className="payment-form-group" key={label}>
+        <label>
           {label}
-          {required && <span className="payment-required">*</span>}
+          {required && (
+            <span className="payment-required">*</span>
+          )}
         </label>
 
-        {type === "textarea" ? (
-          <textarea
-            id={field}
-            value={value || ""}
-            onChange={(event) => onChange(field, event.target.value)}
-            placeholder={placeholder}
-            rows={rows}
-            disabled={disabled}
-          />
-        ) : type === "select" ? (
+        {type === "select" ? (
           <select
-            id={field}
             value={value || ""}
-            onChange={(event) => onChange(field, event.target.value)}
-            disabled={disabled}
+            onChange={(event) => onChange(event.target.value)}
           >
             <option value="">Select {label}</option>
-            {choices?.map((choice) => (
-              <option key={choice.value} value={choice.value}>
+
+            {choices.map((choice) => (
+              <option
+                key={choice.value}
+                value={choice.value}
+              >
                 {choice.label}
               </option>
             ))}
           </select>
         ) : (
           <input
-            id={field}
             type={type}
             value={value ?? ""}
-            onChange={(event) => onChange(field, event.target.value)}
+            onChange={(event) => onChange(event.target.value)}
             placeholder={placeholder}
-            disabled={disabled}
             min={min}
             step={step}
+            max={type === "date" && maxDate ? today() : undefined}
           />
         )}
       </div>
     );
   };
 
-  const renderAttachment = (documentId) => {
-    const attachment = attachments[documentId];
+  // Bill of Exchange form
+  const renderBill = () => (
+    <>
+      <div className="payment-form-heading">
+        <div>
+          <h3>Bill of Exchange</h3>
+          <p>
+            Enter the bill details and generate the exporter document.
+          </p>
+        </div>
 
-    return (
-      <div className="payment-upload-section">
-        <label className="payment-section-label">
-          Supporting Document
-        </label>
+        <span className="payment-created-label">
+          Created by Exporter
+        </span>
+      </div>
 
-        {attachment ? (
+      <div className="payment-form-section">
+        <h4>
+          <Receipt size={17} /> Bill Information
+        </h4>
+
+        <div className="payment-form-grid">
+          {renderField(
+            "Bill Number",
+            billData.billNumber,
+            (v) => handleBillChange("billNumber", v),
+            { required: true }
+          )}
+
+          {renderField(
+            "Bill Date",
+            billData.billDate,
+            (v) => handleBillChange("billDate", v),
+            { type: "date", required: true, maxDate: true }
+          )}
+
+          {renderField(
+            "Invoice Number",
+            billData.invoiceNumber,
+            (v) => handleBillChange("invoiceNumber", v),
+            { required: true }
+          )}
+
+          {renderField(
+            "Payment Type",
+            billData.paymentType,
+            (v) => handleBillChange("paymentType", v),
+            {
+              type: "select",
+              required: true,
+              choices: [
+                { value: "LC", label: "Letter of Credit (LC)" },
+                { value: "DP", label: "Documents against Payment (D/P)" },
+                { value: "DA", label: "Documents against Acceptance (D/A)" }
+              ]
+            }
+          )}
+
+          {renderField(
+            "Bill Amount",
+            billData.billAmount,
+            (v) => handleBillChange("billAmount", v),
+            {
+              type: "number",
+              required: true,
+              min: "0",
+              step: "0.01"
+            }
+          )}
+
+          {renderField(
+            "Currency",
+            billData.currency,
+            (v) => handleBillChange("currency", v),
+            {
+              type: "select",
+              required: true,
+              choices: ["USD", "INR", "EUR", "GBP", "AED", "JPY"].map(
+                (v) => ({ value: v, label: v })
+              )
+            }
+          )}
+
+          {renderField(
+            "Due Date",
+            billData.dueDate,
+            (v) => handleBillChange("dueDate", v),
+            { type: "date", required: true }
+          )}
+
+          {renderField(
+            "Acceptance Status",
+            billData.acceptanceStatus,
+            (v) => handleBillChange("acceptanceStatus", v),
+            {
+              type: "select",
+              choices: ["Pending", "Accepted", "Rejected"].map(
+                (v) => ({ value: v, label: v })
+              )
+            }
+          )}
+        </div>
+      </div>
+
+      <div className="payment-form-section">
+        <h4>
+          <Building2 size={17} /> Exporter & Buyer Details
+        </h4>
+
+        <div className="payment-form-grid">
+          {renderField(
+            "Exporter Name",
+            billData.exporterName,
+            (v) => handleBillChange("exporterName", v),
+            { required: true }
+          )}
+
+          {renderField(
+            "IEC Number",
+            billData.exporterIEC,
+            (v) => handleBillChange("exporterIEC", v)
+          )}
+
+          {renderField(
+            "Exporter Address",
+            billData.exporterAddress,
+            (v) => handleBillChange("exporterAddress", v)
+          )}
+
+          {renderField(
+            "Buyer Name",
+            billData.buyerName,
+            (v) => handleBillChange("buyerName", v),
+            { required: true }
+          )}
+
+          {renderField(
+            "Buyer Address",
+            billData.buyerAddress,
+            (v) => handleBillChange("buyerAddress", v)
+          )}
+
+          {renderField(
+            "Bank Name",
+            billData.bankName,
+            (v) => handleBillChange("bankName", v),
+            { required: true }
+          )}
+        </div>
+      </div>
+
+      <div className="payment-form-section">
+        <h4>
+          <FileText size={17} /> Remarks
+        </h4>
+
+        <textarea
+          className="payment-wide-textarea"
+          value={billData.remarks}
+          onChange={(event) =>
+            handleBillChange("remarks", event.target.value)
+          }
+          placeholder="Enter remarks"
+          rows={3}
+        />
+      </div>
+
+      <div className="payment-form-actions">
+        <button
+          className="payment-primary-btn"
+          onClick={handleGenerateBill}
+          disabled={saving}
+        >
+          <Save size={16} /> Generate Bill of Exchange
+        </button>
+
+        <button
+          className="payment-secondary-btn"
+          onClick={handlePrintBill}
+        >
+          <Printer size={16} /> Print / Save as PDF
+        </button>
+      </div>
+
+      <div className="payment-print-document">
+        <h2>BILL OF EXCHANGE</h2>
+
+        <p>
+          <strong>Bill Number:</strong> {billData.billNumber}
+        </p>
+        <p>
+          <strong>Date:</strong> {formatDate(billData.billDate)}
+        </p>
+        <p>
+          <strong>Exporter:</strong> {billData.exporterName}
+        </p>
+        <p>
+          <strong>Exporter Address:</strong> {billData.exporterAddress}
+        </p>
+        <p>
+          <strong>IEC:</strong> {billData.exporterIEC}
+        </p>
+        <p>
+          <strong>Buyer:</strong> {billData.buyerName}
+        </p>
+        <p>
+          <strong>Buyer Address:</strong> {billData.buyerAddress}
+        </p>
+        <p>
+          <strong>Invoice Number:</strong> {billData.invoiceNumber}
+        </p>
+        <p>
+          <strong>Amount:</strong> {billData.currency} {billData.billAmount}
+        </p>
+        <p>
+          <strong>Payment Type:</strong> {billData.paymentType}
+        </p>
+        <p>
+          <strong>Due Date:</strong> {formatDate(billData.dueDate)}
+        </p>
+        <p>
+          <strong>Bank:</strong> {billData.bankName}
+        </p>
+        <p>
+          <strong>Acceptance Status:</strong> {billData.acceptanceStatus}
+        </p>
+        <p>
+          <strong>Remarks:</strong> {billData.remarks}
+        </p>
+
+        <br />
+
+        <p>Authorised Signatory: ____________________</p>
+      </div>
+    </>
+  );
+
+  // Payment entry form
+  const renderPaymentForm = () => (
+    <>
+      <div className="payment-form-heading">
+        <div>
+          <h3>Record Payment Received</h3>
+          <p>
+            Record each payment received from the buyer separately.
+          </p>
+        </div>
+
+        <span className="payment-received-label">
+          Payment Record
+        </span>
+      </div>
+
+      <div className="payment-info-note">
+        <AlertCircle size={18} />
+        <p>
+          Save each payment with its bank advice details. An e-BRC
+          record can be added separately for every saved payment.
+        </p>
+      </div>
+
+      <div className="payment-form-section">
+        <h4>
+          <CreditCard size={17} /> Payment Details
+        </h4>
+
+        <div className="payment-form-grid">
+          {renderField(
+            "Payment Date",
+            paymentForm.paymentDate,
+            (v) => handlePaymentChange("paymentDate", v),
+            { type: "date", required: true, maxDate: true }
+          )}
+
+          {renderField(
+            "Invoice Currency",
+            paymentForm.invoiceCurrency,
+            (v) => handlePaymentChange("invoiceCurrency", v),
+            {
+              type: "select",
+              required: true,
+              choices: ["USD", "INR", "EUR", "GBP", "AED", "JPY"].map(
+                (v) => ({ value: v, label: v })
+              )
+            }
+          )}
+
+          {renderField(
+            "Invoice Currency Amount",
+            paymentForm.invoiceAmount,
+            (v) => handlePaymentChange("invoiceAmount", v),
+            {
+              type: "number",
+              required: true,
+              min: "0",
+              step: "0.01"
+            }
+          )}
+
+          {renderField(
+            "Amount Received (INR)",
+            paymentForm.inrAmount,
+            (v) => handlePaymentChange("inrAmount", v),
+            {
+              type: "number",
+              required: true,
+              min: "0",
+              step: "0.01"
+            }
+          )}
+
+          {renderField(
+            "Exchange Rate",
+            paymentForm.exchangeRate,
+            (v) => handlePaymentChange("exchangeRate", v),
+            {
+              type: "number",
+              required: true,
+              min: "0",
+              step: "0.0001"
+            }
+          )}
+
+          {renderField(
+            "Bank Charges (INR)",
+            paymentForm.bankCharges,
+            (v) => handlePaymentChange("bankCharges", v),
+            {
+              type: "number",
+              min: "0",
+              step: "0.01"
+            }
+          )}
+
+          {renderField(
+            "Bank Name",
+            paymentForm.bankName,
+            (v) => handlePaymentChange("bankName", v),
+            { required: true }
+          )}
+
+          {renderField(
+            "Bank Payment Reference",
+            paymentForm.bankReference,
+            (v) => handlePaymentChange("bankReference", v),
+            { required: true }
+          )}
+        </div>
+      </div>
+
+      <div className="payment-form-section">
+        <h4>
+          <Landmark size={17} /> Bank Payment Advice
+        </h4>
+
+        <p className="payment-helper-text">
+          Attach the bank payment advice received for this particular payment.
+        </p>
+
+        {bankAdvice && !removeBankAdvice ? (
           <div className="payment-file-preview">
-            <div className="payment-file-icon">
-              <FileText size={20} />
-            </div>
+            <FileText size={20} />
 
             <div className="payment-file-info">
-              <strong>{getAttachmentName(attachment)}</strong>
+              <strong>{bankAdvice.name}</strong>
               <span>
-                {attachment.size
-                  ? `${(attachment.size / 1024).toFixed(1)} KB`
-                  : "File selected"}
+                {bankAdvice.size
+                  ? `${(bankAdvice.size / 1024).toFixed(1)} KB`
+                  : "Attached"}
               </span>
             </div>
 
             <button
               type="button"
-              className="payment-icon-btn payment-remove-file"
-              onClick={() => removeAttachment(documentId)}
-              title="Remove attachment"
+              className="payment-icon-btn"
+              onClick={() => {
+                setBankAdvice(null);
+                setRemoveBankAdvice(true);
+              }}
             >
               <X size={17} />
             </button>
@@ -658,445 +1261,442 @@ export default function PaymentClosing({
             <input
               type="file"
               accept=".pdf,.jpg,.jpeg,.png"
-              onChange={(event) =>
-                handleAttachment(documentId, event)
-              }
+              onChange={handleBankAdvice}
             />
+
             <Upload size={22} />
-            <strong>Click to upload a file</strong>
-            <span>PDF, JPG or PNG · Maximum 10 MB</span>
+            <strong>Upload Bank Payment Advice</strong>
+            <span>PDF, JPG or PNG · Maximum 2 MB</span>
           </label>
         )}
       </div>
-    );
-  };
-
-  const renderBillForm = () => (
-    <>
-      <div className="payment-form-heading">
-        <div>
-          <h3>Bill of Exchange Details</h3>
-          <p>
-            Enter the payment bill information for this export shipment.
-          </p>
-        </div>
-        <span className="payment-created-label">
-          <FileText size={14} />
-          Created by Exporter
-        </span>
-      </div>
 
       <div className="payment-form-section">
-        <h4>
-          <Receipt size={17} />
-          Bill Information
-        </h4>
+        <h4>Remarks</h4>
 
-        <div className="payment-form-grid">
-          {renderField(
-            "Bill Number",
-            "billNumber",
-            billData.billNumber,
-            updateBillField,
-            { required: true, placeholder: "Enter bill number" }
-          )}
-
-          {renderField(
-            "Bill Date",
-            "billDate",
-            billData.billDate,
-            updateBillField,
-            { type: "date", required: true }
-          )}
-
-          {renderField(
-            "Invoice Number",
-            "invoiceNumber",
-            billData.invoiceNumber,
-            updateBillField,
-            { required: true, placeholder: "Enter invoice number" }
-          )}
-
-          {renderField(
-            "Payment Type",
-            "paymentType",
-            billData.paymentType,
-            updateBillField,
-            {
-              type: "select",
-              required: true,
-              choices: [
-                { value: "LC", label: "Letter of Credit (LC)" },
-                { value: "DP", label: "Documents against Payment (DP)" },
-                { value: "DA", label: "Documents against Acceptance (DA)" },
-                { value: "Advance", label: "Advance Payment" },
-                { value: "Other", label: "Other" }
-              ]
-            }
-          )}
-
-          {renderField(
-            "Bill Amount",
-            "billAmount",
-            billData.billAmount,
-            updateBillField,
-            {
-              type: "number",
-              required: true,
-              placeholder: "Enter amount",
-              min: "0",
-              step: "0.01"
-            }
-          )}
-
-          {renderField(
-            "Currency",
-            "currency",
-            billData.currency,
-            updateBillField,
-            {
-              type: "select",
-              required: true,
-              choices: [
-                { value: "USD", label: "USD - US Dollar" },
-                { value: "INR", label: "INR - Indian Rupee" },
-                { value: "EUR", label: "EUR - Euro" },
-                { value: "GBP", label: "GBP - Pound Sterling" },
-                { value: "AED", label: "AED - UAE Dirham" },
-                { value: "JPY", label: "JPY - Japanese Yen" }
-              ]
-            }
-          )}
-
-          {renderField(
-            "Due Date",
-            "dueDate",
-            billData.dueDate,
-            updateBillField,
-            { type: "date", required: true }
-          )}
-        </div>
+        <textarea
+          className="payment-wide-textarea"
+          rows={3}
+          value={paymentForm.remarks}
+          onChange={(event) =>
+            handlePaymentChange("remarks", event.target.value)
+          }
+          placeholder="Optional payment remarks"
+        />
       </div>
-
-      <div className="payment-form-section">
-        <h4>
-          <Building2 size={17} />
-          Exporter Information
-        </h4>
-
-        <div className="payment-form-grid">
-          {renderField(
-            "Exporter Name",
-            "exporterName",
-            billData.exporterName,
-            updateBillField,
-            { required: true }
-          )}
-
-          {renderField(
-            "IEC Number",
-            "exporterIEC",
-            billData.exporterIEC,
-            updateBillField
-          )}
-
-          {renderField(
-            "GSTIN",
-            "exporterGSTIN",
-            billData.exporterGSTIN,
-            updateBillField
-          )}
-
-          {renderField(
-            "Email",
-            "exporterEmail",
-            billData.exporterEmail,
-            updateBillField,
-            { type: "email" }
-          )}
-
-          {renderField(
-            "Phone",
-            "exporterPhone",
-            billData.exporterPhone,
-            updateBillField,
-            { type: "tel" }
-          )}
-
-          {renderField(
-            "Exporter Address",
-            "exporterAddress",
-            billData.exporterAddress,
-            updateBillField,
-            { type: "textarea", rows: 2 }
-          )}
-        </div>
-      </div>
-
-      <div className="payment-form-section">
-        <h4>
-          <Building2 size={17} />
-          Buyer & Bank Information
-        </h4>
-
-        <div className="payment-form-grid">
-          {renderField(
-            "Buyer Name",
-            "buyerName",
-            billData.buyerName,
-            updateBillField,
-            { required: true, placeholder: "Enter buyer name" }
-          )}
-
-          {renderField(
-            "Bank Name",
-            "bankName",
-            billData.bankName,
-            updateBillField,
-            { required: true, placeholder: "Enter bank name" }
-          )}
-
-          {renderField(
-            "Bank Reference",
-            "bankReference",
-            billData.bankReference,
-            updateBillField,
-            { placeholder: "Enter bank reference" }
-          )}
-
-          {renderField(
-            "Buyer Address",
-            "buyerAddress",
-            billData.buyerAddress,
-            updateBillField,
-            { type: "textarea", rows: 2 }
-          )}
-        </div>
-      </div>
-
-      <div className="payment-form-section">
-        <h4>
-          <ClipboardCheck size={17} />
-          Payment Status
-        </h4>
-
-        <div className="payment-form-grid">
-          {renderField(
-            "Acceptance Status",
-            "acceptanceStatus",
-            billData.acceptanceStatus,
-            updateBillField,
-            {
-              type: "select",
-              choices: [
-                { value: "Pending", label: "Pending" },
-                { value: "Accepted", label: "Accepted" },
-                { value: "Rejected", label: "Rejected" }
-              ]
-            }
-          )}
-
-          {renderField(
-            "Payment Status",
-            "paymentStatus",
-            billData.paymentStatus,
-            updateBillField,
-            {
-              type: "select",
-              choices: [
-                { value: "Pending", label: "Pending" },
-                { value: "Partially Paid", label: "Partially Paid" },
-                { value: "Paid", label: "Paid" },
-                { value: "Overdue", label: "Overdue" }
-              ]
-            }
-          )}
-
-          {renderField(
-            "Remarks",
-            "remarks",
-            billData.remarks,
-            updateBillField,
-            { type: "textarea", rows: 3 }
-          )}
-        </div>
-      </div>
-
-      {renderAttachment("E20")}
 
       <div className="payment-form-actions">
         <button
-          type="button"
           className="payment-primary-btn"
-          onClick={handleSaveBill}
+          onClick={handleSavePayment}
           disabled={saving}
         >
-          <Save size={17} />
-          {saving ? "Saving..." : "Generate Bill of Exchange"}
+          <Save size={16} /> Save Payment Record
+        </button>
+
+        <button
+          className="payment-secondary-btn"
+          onClick={handleNewPayment}
+        >
+          <Plus size={16} /> New Payment
         </button>
       </div>
     </>
   );
 
+  // Saved payment records
+  const renderPaymentsList = () => (
+    <div className="payment-list-section">
+      <div className="payment-list-heading">
+        <div>
+          <h3>Payments Received</h3>
+          <p>Each payment is stored as a separate record.</p>
+        </div>
+
+        <button
+          className="payment-primary-btn"
+          onClick={handleNewPayment}
+        >
+          <Plus size={16} /> Add Payment
+        </button>
+      </div>
+
+      {payments.length === 0 ? (
+        <div className="payment-empty-state">
+          <CreditCard size={30} />
+          <strong>No payment records yet</strong>
+          <p>
+            Record the payment received from the buyer to continue.
+          </p>
+        </div>
+      ) : (
+        <div className="payment-table-wrap">
+          <table className="payment-table">
+            <thead>
+              <tr>
+                <th>Payment Date</th>
+                <th>Invoice Amount</th>
+                <th>INR Amount</th>
+                <th>Bank Reference</th>
+                <th>e-BRC</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {payments.map((payment) => {
+                const ebrc = ebrcRecords.find(
+                  (record) => record.paymentId === payment.id
+                );
+
+                return (
+                  <tr key={payment.id}>
+                    <td>{formatDate(payment.paymentDate)}</td>
+
+                    <td>
+                      {payment.invoiceCurrency} {payment.invoiceAmount}
+                    </td>
+
+                    <td>₹{payment.inrAmount}</td>
+
+                    <td>{payment.bankReference}</td>
+
+                    <td>
+                      <span
+                        className={`payment-mini-status ${
+                          ebrc?.status === "Confirmed" ? "is-done" : ""
+                        }`}
+                      >
+                        {ebrc?.status || "Pending"}
+                      </span>
+                    </td>
+
+                    <td>
+                      <div className="payment-row-actions">
+                        <button
+                          onClick={() => handleEditPayment(payment)}
+                        >
+                          Edit
+                        </button>
+
+                        <button
+                          onClick={() => openEbrcForPayment(payment)}
+                        >
+                          e-BRC
+                        </button>
+
+                        <button
+                          className="payment-delete-btn"
+                          onClick={() =>
+                            handleDeletePayment(payment.id)
+                          }
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+
+  // e-BRC form
   const renderEbrcForm = () => (
     <>
       <div className="payment-form-heading">
         <div>
-          <h3>Electronic Bank Realisation Certificate</h3>
+          <h3>e-BRC Details</h3>
           <p>
-            Enter the e-BRC details received from the authorised bank.
+            Record the e-BRC received for the selected payment.
           </p>
         </div>
+
         <span className="payment-received-label">
-          <Landmark size={14} />
-          Received Document
+          Received from Bank / DGFT
         </span>
       </div>
 
-      <div className="payment-info-note">
-        <AlertCircle size={18} />
-        <p>
-          Upload the e-BRC issued by the bank and verify the details
-          before confirming this document.
-        </p>
-      </div>
+      {!activePayment ? (
+        <div className="payment-empty-state">
+          <AlertCircle size={28} />
 
-      <div className="payment-form-section">
-        <h4>
-          <FileText size={17} />
-          e-BRC Information
-        </h4>
+          <strong>Select a payment first</strong>
 
-        <div className="payment-form-grid">
-          {renderField(
-            "e-BRC Number",
-            "ebrcNumber",
-            ebrcData.ebrcNumber,
-            updateEbrcField,
-            { required: true, placeholder: "Enter e-BRC number" }
-          )}
+          <p>
+            Save a payment record, then select it to add its e-BRC.
+          </p>
 
-          {renderField(
-            "Certificate Date",
-            "certificateDate",
-            ebrcData.certificateDate,
-            updateEbrcField,
-            { type: "date", required: true }
-          )}
-
-          {renderField(
-            "Bank Name",
-            "bankName",
-            ebrcData.bankName,
-            updateEbrcField,
-            { required: true, placeholder: "Enter issuing bank name" }
-          )}
-
-          {renderField(
-            "Shipping Bill Number",
-            "shippingBillNumber",
-            ebrcData.shippingBillNumber,
-            updateEbrcField,
-            { required: true, placeholder: "Enter Shipping Bill number" }
-          )}
-
-          {renderField(
-            "Realised Amount",
-            "realisedAmount",
-            ebrcData.realisedAmount,
-            updateEbrcField,
-            {
-              type: "number",
-              required: true,
-              placeholder: "Enter realised amount",
-              min: "0",
-              step: "0.01"
-            }
-          )}
-
-          {renderField(
-            "Currency",
-            "currency",
-            ebrcData.currency,
-            updateEbrcField,
-            {
-              type: "select",
-              required: true,
-              choices: [
-                { value: "USD", label: "USD - US Dollar" },
-                { value: "INR", label: "INR - Indian Rupee" },
-                { value: "EUR", label: "EUR - Euro" },
-                { value: "GBP", label: "GBP - Pound Sterling" },
-                { value: "AED", label: "AED - UAE Dirham" },
-                { value: "JPY", label: "JPY - Japanese Yen" }
-              ]
-            }
-          )}
-
-          {renderField(
-            "Realisation Date",
-            "realisationDate",
-            ebrcData.realisationDate,
-            updateEbrcField,
-            { type: "date", required: true }
-          )}
-
-          {renderField(
-            "Remarks",
-            "remarks",
-            ebrcData.remarks,
-            updateEbrcField,
-            { type: "textarea", rows: 3 }
-          )}
+          <button
+            className="payment-primary-btn"
+            onClick={() => setActiveTab("payments")}
+          >
+            Go to Payments
+          </button>
         </div>
-      </div>
+      ) : (
+        <>
+          <div className="payment-linked-record">
+            <strong>Linked Payment</strong>
 
-      {renderAttachment("E21")}
+            <span>
+              {formatDate(activePayment.paymentDate)} ·{" "}
+              {activePayment.invoiceCurrency} {activePayment.invoiceAmount}
+            </span>
 
-      <div className="payment-form-actions payment-form-actions-wrap">
-        <button
-          type="button"
-          className="payment-secondary-btn"
-          onClick={handleSaveEbrcReview}
-          disabled={saving}
-        >
-          <Save size={17} />
-          Save Review
-        </button>
+            <small>
+              Bank reference: {activePayment.bankReference}
+            </small>
+          </div>
 
-        <button
-          type="button"
-          className="payment-primary-btn"
-          onClick={handleConfirmEbrc}
-          disabled={saving}
-        >
-          <ShieldCheck size={17} />
-          Confirm e-BRC
-        </button>
-      </div>
+          {activeEbrc?.status === "Confirmed" && (
+            <div className="payment-info-note">
+              <CheckCircle2 size={18} />
+
+              <p>
+                An e-BRC is already confirmed for this payment.
+                Editing and saving again will update this payment's record.
+              </p>
+            </div>
+          )}
+
+          <div className="payment-form-section">
+            <h4>
+              <FileText size={17} /> Certificate Information
+            </h4>
+
+            <div className="payment-form-grid">
+              {renderField(
+                "e-BRC Number",
+                ebrcForm.ebrcNumber,
+                (v) => handleEbrcChange("ebrcNumber", v),
+                { required: true }
+              )}
+
+              {renderField(
+                "Certificate Date",
+                ebrcForm.certificateDate,
+                (v) => handleEbrcChange("certificateDate", v),
+                { type: "date", required: true, maxDate: true }
+              )}
+
+              {renderField(
+                "Bank Name",
+                ebrcForm.bankName,
+                (v) => handleEbrcChange("bankName", v),
+                { required: true }
+              )}
+
+              {renderField(
+                "Shipping Bill Number",
+                ebrcForm.shippingBillNumber,
+                (v) => handleEbrcChange("shippingBillNumber", v),
+                { required: true }
+              )}
+
+              {renderField(
+                "Realised Amount",
+                ebrcForm.realisedAmount,
+                (v) => handleEbrcChange("realisedAmount", v),
+                {
+                  type: "number",
+                  required: true,
+                  min: "0",
+                  step: "0.01"
+                }
+              )}
+
+              {renderField(
+                "Currency",
+                ebrcForm.currency,
+                (v) => handleEbrcChange("currency", v),
+                {
+                  type: "select",
+                  required: true,
+                  choices: ["USD", "INR", "EUR", "GBP", "AED", "JPY"].map(
+                    (v) => ({ value: v, label: v })
+                  )
+                }
+              )}
+
+              {renderField(
+                "Realisation Date",
+                ebrcForm.realisationDate,
+                (v) => handleEbrcChange("realisationDate", v),
+                { type: "date", required: true, maxDate: true }
+              )}
+            </div>
+          </div>
+
+          <div className="payment-form-section">
+            <h4>e-BRC File</h4>
+
+            {ebrcFile && !removeEbrcFile ? (
+              <div className="payment-file-preview">
+                <FileText size={20} />
+
+                <div className="payment-file-info">
+                  <strong>{ebrcFile.name}</strong>
+
+                  <span>
+                    {ebrcFile.size
+                      ? `${(ebrcFile.size / 1024).toFixed(1)} KB`
+                      : "Attached"}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  className="payment-icon-btn"
+                  onClick={() => {
+                    setEbrcFile(null);
+                    setRemoveEbrcFile(true);
+                  }}
+                >
+                  <X size={17} />
+                </button>
+              </div>
+            ) : (
+              <label className="payment-upload-box">
+                <input
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png"
+                  onChange={handleEbrcFile}
+                />
+
+                <Upload size={22} />
+                <strong>Upload actual e-BRC document</strong>
+                <span>PDF, JPG or PNG · Maximum 2 MB</span>
+              </label>
+            )}
+          </div>
+
+          <div className="payment-form-section">
+            <h4>Remarks</h4>
+
+            <textarea
+              className="payment-wide-textarea"
+              rows={3}
+              value={ebrcForm.remarks}
+              onChange={(event) =>
+                handleEbrcChange("remarks", event.target.value)
+              }
+              placeholder="Optional remarks"
+            />
+          </div>
+
+          <div className="payment-form-actions">
+            <button
+              className="payment-secondary-btn"
+              onClick={() => handleSaveEbrc(false)}
+            >
+              <Save size={16} /> Save e-BRC Review
+            </button>
+
+            <button
+              className="payment-primary-btn"
+              onClick={() => handleSaveEbrc(true)}
+            >
+              <ShieldCheck size={16} /> Confirm e-BRC
+            </button>
+          </div>
+        </>
+      )}
     </>
   );
 
+  // Section status
+  const statusOf = (id) => {
+    if (id === "E20") {
+      return billStatus;
+    }
+
+    if (id === "PAYMENTS") {
+      return payments.length > 0 ? "Recorded" : "Pending";
+    }
+
+    if (id === "E21") {
+      if (payments.length > 0 && allPaymentsHaveEbrc) {
+        return "Confirmed";
+      }
+
+      if (ebrcRecords.length > 0) {
+        return "Uploaded";
+      }
+
+      return "Pending";
+    }
+
+    return "Pending";
+  };
+
+  const getStatusClass = (status) => {
+    if (
+      ["Generated", "Confirmed", "Recorded"].includes(status)
+    ) {
+      return "is-done";
+    }
+
+    if (status === "Uploaded") {
+      return "is-uploaded";
+    }
+
+    return "is-pending";
+  };
+
+  const tabs = [
+    ...(billRequired
+      ? [
+          {
+            id: "bill",
+            label: "Bill of Exchange",
+            code: "E20",
+            status: statusOf("E20")
+          }
+        ]
+      : []),
+
+    {
+      id: "payments",
+      label: "Payment Records",
+      code: "Payments",
+      status: statusOf("PAYMENTS")
+    },
+
+    {
+      id: "ebrc",
+      label: "e-BRC Records",
+      code: "E21",
+      status: statusOf("E21")
+    }
+  ];
+
   return (
     <div className="payment-closing-container">
+
+      {/* Header */}
       <div className="payment-header">
         <div className="payment-header-left">
           <button
-            type="button"
             className="payment-back-btn"
             onClick={handleBack}
           >
-            <ArrowLeft size={18} />
-            Back
+            <ArrowLeft size={18} /> Back
           </button>
 
           <div>
             <div className="payment-breadcrumb">
               Export <span>/</span> Payment & Closing
             </div>
+
             <h2>Payment & Closing</h2>
+
             <p>
-              Manage payment documents and complete your export shipment.
+              Record payments, manage bank advice and confirm e-BRC records.
             </p>
           </div>
         </div>
@@ -1106,19 +1706,24 @@ export default function PaymentClosing({
         </div>
       </div>
 
+      {/* Shipment Summary */}
       <div className="payment-shipment-summary">
         <div className="payment-summary-left">
           <div className="payment-summary-icon">
             <Building2 size={20} />
           </div>
+
           <div>
             <span>Current Shipment</span>
+
             <strong>
               {shipment?.buyerName ||
+                shipment?.buyer ||
                 shipment?.companyName ||
                 shipment?.clientName ||
                 "Selected Export Shipment"}
             </strong>
+
             <small>
               Shipment ID: {shipment?.id || shipmentId || "—"}
             </small>
@@ -1127,6 +1732,7 @@ export default function PaymentClosing({
 
         <div className="payment-summary-right">
           <span>Payment Method</span>
+
           <strong>
             {shipment?.payment ||
               shipment?.paymentTerms ||
@@ -1136,15 +1742,17 @@ export default function PaymentClosing({
         </div>
       </div>
 
+      {/* Progress */}
       <div className="payment-progress-card">
         <div className="payment-progress-top">
           <div>
             <h3>Payment Completion</h3>
+
             <p>
-              {completedCount} of {requiredDocuments.length} required
-              documents completed
+              {completedCount} of {requiredCount} required items completed
             </p>
           </div>
+
           <strong>{progress}%</strong>
         </div>
 
@@ -1158,93 +1766,76 @@ export default function PaymentClosing({
         <div className="payment-progress-caption">
           <span>
             {allRequiredCompleted
-              ? "All required payment documents are complete."
-              : "Complete the pending payment documents to continue."}
+              ? "Payment records and e-BRC requirements completed."
+              : "Record received payments and confirm the corresponding e-BRC documents."}
           </span>
-          <span>{requiredDocuments.length} required</span>
+
+          <span>{requiredCount} required</span>
         </div>
       </div>
 
+      {/* Main Content */}
       <div className="payment-content">
+
+        {/* Sidebar */}
         <aside className="payment-sidebar">
           <div className="payment-sidebar-heading">
-            <h3>Payment Documents</h3>
-            <span>{documents.length}</span>
+            <h3>Payment Sections</h3>
+            <span>{tabs.length}</span>
           </div>
 
           <div className="payment-document-list">
-            {documents.map((document, index) => {
-              const Icon = document.icon;
-              const record = getDocumentRecord(document.id);
-              const status = getStatus(record);
-              const isComplete = isDocumentComplete(document.id);
-              const isRequired = requiredDocuments.includes(document.id);
-
-              return (
-                <button
-                  type="button"
-                  key={document.id}
-                  className={`payment-document-item ${
-                    activeIndex === index ? "active" : ""
-                  }`}
-                  onClick={() => goToDocument(index)}
-                >
-                  <div className="payment-document-icon">
-                    <Icon size={19} />
-                  </div>
-
-                  <div className="payment-document-info">
-                    <strong>{document.name}</strong>
-                    <span>
-                      {document.id}
-                      {isRequired ? " · Required" : " · Optional"}
-                    </span>
-                    <small className={getStatusClass(status)}>
-                      {isComplete ? "Completed" : status}
-                    </small>
-                  </div>
-
-                  {isComplete && (
-                    <CheckCircle2
-                      className="payment-document-check"
-                      size={18}
-                    />
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                className={`payment-document-item ${
+                  activeTab === tab.id ? "active" : ""
+                }`}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  setErrorMessage("");
+                  setSavedMessage("");
+                }}
+              >
+                <div className="payment-document-icon">
+                  {tab.id === "bill" ? (
+                    <Receipt size={19} />
+                  ) : tab.id === "payments" ? (
+                    <CreditCard size={19} />
+                  ) : (
+                    <Landmark size={19} />
                   )}
-                </button>
-              );
-            })}
-          </div>
+                </div>
 
-          {!billRequired && (
-            <div className="payment-optional-note">
-              <AlertCircle size={16} />
-              <p>
-                Bill of Exchange is optional for this payment method.
-              </p>
-            </div>
-          )}
+                <div className="payment-document-info">
+                  <strong>{tab.label}</strong>
+
+                  <span>{tab.code}</span>
+
+                  <small
+                    className={`payment-mini-status ${getStatusClass(
+                      tab.status
+                    )}`}
+                  >
+                    {tab.status}
+                  </small>
+                </div>
+
+                {["Generated", "Confirmed", "Recorded"].includes(
+                  tab.status
+                ) && (
+                  <CheckCircle2
+                    size={18}
+                    className="payment-document-check"
+                  />
+                )}
+              </button>
+            ))}
+          </div>
         </aside>
 
+        {/* Main Panel */}
         <main className="payment-main-panel">
-          <div className="payment-main-top">
-            <div>
-              <span className="payment-document-id">
-                {currentDocument.id}
-              </span>
-              <h3>{currentDocument.name}</h3>
-              <p>{currentDocument.description}</p>
-            </div>
-
-            <span
-              className={`payment-status-badge ${getStatusClass(
-                getStatus(getDocumentRecord(currentId))
-              )}`}
-            >
-              {isDocumentComplete(currentId)
-                ? "Completed"
-                : getStatus(getDocumentRecord(currentId))}
-            </span>
-          </div>
 
           {errorMessage && (
             <div className="payment-alert payment-alert-error">
@@ -1260,70 +1851,72 @@ export default function PaymentClosing({
             </div>
           )}
 
-          {currentId === "E20" && renderBillForm()}
-          {currentId === "E21" && renderEbrcForm()}
+          {activeTab === "bill" && renderBill()}
 
-          <div className="payment-document-footer">
-            <button
-              type="button"
-              className="payment-secondary-btn"
-              onClick={() =>
-                goToDocument(Math.max(0, activeIndex - 1))
-              }
-              disabled={activeIndex === 0}
-            >
-              <ArrowLeft size={16} />
-              Previous Document
-            </button>
+          {activeTab === "payments" && (
+            <>
+              {renderPaymentsList()}
 
-            <button
-              type="button"
-              className="payment-secondary-btn"
-              onClick={() =>
-                goToDocument(
-                  Math.min(documents.length - 1, activeIndex + 1)
-                )
-              }
-              disabled={activeIndex === documents.length - 1}
-            >
-              Next Document
-              <ArrowRight size={16} />
-            </button>
-          </div>
+              <div className="payment-divider" />
+
+              {renderPaymentForm()}
+            </>
+          )}
+
+          {activeTab === "ebrc" && (
+            <>
+              <div className="payment-list-heading">
+                <div>
+                  <h3>Payment-wise e-BRC</h3>
+
+                  <p>
+                    One e-BRC record for each payment received.
+                  </p>
+                </div>
+
+                <span className="payment-count-label">
+                  {confirmedEbrcCount} confirmed / {payments.length} payments
+                </span>
+              </div>
+
+              {renderEbrcForm()}
+            </>
+          )}
         </main>
       </div>
 
+      {/* Finish Section */}
       <div className="payment-finish-card">
         <div className="payment-finish-info">
           <div className="payment-finish-icon">
-            {canFinishExport ? (
+            {allRequiredCompleted ? (
               <CheckCircle2 size={22} />
             ) : (
               <ShieldCheck size={22} />
             )}
           </div>
+
           <div>
             <h3>
-              {canFinishExport
-                ? "Payment documents completed"
-                : "Complete payment & closing"}
+              {allRequiredCompleted
+                ? "Payment records completed"
+                : "Complete Payment & Closing"}
             </h3>
+
             <p>
-              {canFinishExport
-                ? "Required payment documents are complete. You can finish this export."
-                : "Complete the required documents and ensure previous export stages are ready."}
+              {allRequiredCompleted
+                ? "Every recorded payment has a confirmed e-BRC."
+                : "Record payments and confirm one e-BRC for each payment. Previous stages must also be complete."}
             </p>
           </div>
         </div>
 
         <button
-          type="button"
           className="payment-finish-btn"
           onClick={handleFinish}
-          disabled={!canFinishExport}
+          disabled={!allRequiredCompleted || !canFinish}
         >
-          <CheckCircle2 size={18} />
-          Finish Export
+          <CheckCircle2 size={18} /> Finish Export
         </button>
       </div>
     </div>

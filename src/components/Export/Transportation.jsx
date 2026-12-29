@@ -10,7 +10,7 @@ import {
   Ship,
   Upload,
   Paperclip,
-  Send,
+  Printer,
   Check,
   RefreshCw,
   Plus,
@@ -22,14 +22,13 @@ import {
 
 import "./Transportation.css";
 
-// ==========================================
-// HELPERS
-// ==========================================
+const MAX_FILE_SIZE = 2 * 1024 * 1024;
 
 const getCompanyDetails = () => {
   try {
-    const saved = localStorage.getItem("tradeflow_company_details");
-    return saved ? JSON.parse(saved) : {};
+    return JSON.parse(
+      localStorage.getItem("tradeflow_company_details") || "{}"
+    );
   } catch {
     return {};
   }
@@ -47,7 +46,6 @@ const getCompanyAddress = company =>
 
 const getDocumentData = document => {
   if (!document) return {};
-
   return {
     ...(document.data || {}),
     ...(document.formData || {})
@@ -68,7 +66,7 @@ const getTransportMode = shipment => {
   ) ? "Sea" : "Air";
 };
 
-const createContainer = (size = "20 FT") => ({
+const createContainer = size => ({
   id: `${Date.now()}-${Math.random()}`,
   containerNumber: "",
   sealNumber: "",
@@ -76,15 +74,9 @@ const createContainer = (size = "20 FT") => ({
   grossWeight: ""
 });
 
-// ==========================================
-// TRANSPORT DEFAULTS
-// ==========================================
-
 const getTransportDefaults = shipment => {
-  const globalCompany = getCompanyDetails();
-
   const company = {
-    ...globalCompany,
+    ...getCompanyDetails(),
     ...(shipment?.companyDetails || {})
   };
 
@@ -106,8 +98,7 @@ const getTransportDefaults = shipment => {
 
   const packages =
     packing.productLines?.reduce(
-      (total, line) =>
-        total + Number(line.packageCount || 0),
+      (total, line) => total + Number(line.packageCount || 0),
       0
     ) ||
     packing.numberOfPackages ||
@@ -117,8 +108,7 @@ const getTransportDefaults = shipment => {
 
   const grossWeight =
     packing.productLines?.reduce(
-      (total, line) =>
-        total + Number(line.grossWeight || 0),
+      (total, line) => total + Number(line.grossWeight || 0),
       0
     ) ||
     packing.grossWeight ||
@@ -129,84 +119,52 @@ const getTransportDefaults = shipment => {
   return {
     shipperName: company.companyName || "",
     shipperAddress: getCompanyAddress(company),
-
-    consigneeName:
-      shipment?.buyerName ||
-      shipment?.buyer ||
-      "",
-
+    consigneeName: shipment?.buyerName || shipment?.buyer || "",
+    notifyParty: shipment?.buyerName || shipment?.buyer || "",
     productDescription,
     numberOfPackages: packages,
     grossWeight,
-
-    shippingCompany:
-      booking.shippingCompany || "",
-
-    bookingNumber:
-      booking.bookingNumber || "",
-
-    vesselName:
-      booking.vesselName || "",
-
+    shippingCompany: booking.shippingCompany || "",
+    bookingNumber: booking.bookingNumber || "",
+    vesselName: booking.vesselName || "",
     portOfLoading:
       booking.portOfLoading ||
       shipment?.portOfLoading ||
       "",
-
     portOfDischarge:
       booking.portOfDischarge ||
       shipment?.portOfDestination ||
       shipment?.destinationPort ||
       shipment?.destination ||
       "",
-
     departureDate:
       booking.departureDate ||
       booking.requestedDeparture ||
       "",
-
-    arrivalDate:
-      booking.arrivalDate || "",
-
-    documentCutoff:
-      booking.documentCutoff || "",
-
-    cargoCutoff:
-      booking.cargoCutoff || "",
-
-    containerSize:
-      booking.containerSize || "",
-
-    containerCount:
-      booking.containerCount || "",
-
-    originAirport:
-      shipment?.originAirport || "",
-
-    destinationAirport:
-      shipment?.destinationAirport || ""
+    arrivalDate: booking.arrivalDate || "",
+    documentCutoff: booking.documentCutoff || "",
+    cargoCutoff: booking.cargoCutoff || "",
+    containerSize: booking.containerSize || "20 FT",
+    containerCount: booking.containerCount || "",
+    originAirport: shipment?.originAirport || "",
+    destinationAirport: shipment?.destinationAirport || ""
   };
 };
-
-// ==========================================
-// AIR WAYBILL - E18
-// ==========================================
 
 const airDocument = {
   id: "E18",
   name: "Air Waybill (AWB)",
   mode: "Air",
   icon: Plane,
-
   description:
-    "Air cargo transport document issued by the airline or freight forwarder.",
+    "Transport document issued by the airline or air freight forwarder.",
 
   fields: [
     { name: "shipperName", label: "Shipper Name", required: true },
     { name: "shipperAddress", label: "Shipper Address", type: "textarea" },
     { name: "consigneeName", label: "Consignee Name", required: true },
     { name: "notifyParty", label: "Notify Party" },
-    { name: "airlineName", label: "Preferred Airline" },
+    { name: "shippingCompany", label: "Airline / Freight Forwarder" },
     { name: "originAirport", label: "Airport of Departure", required: true },
     { name: "destinationAirport", label: "Airport of Destination", required: true },
     { name: "productDescription", label: "Description of Goods", type: "textarea", required: true },
@@ -214,7 +172,7 @@ const airDocument = {
     { name: "grossWeight", label: "Gross Weight" },
     { name: "dimensions", label: "Package Dimensions" },
     { name: "handlingInstructions", label: "Special Handling Instructions", type: "textarea" },
-    { name: "requestedDepartureDate", label: "Requested Departure Date", type: "date" }
+    { name: "departureDate", label: "Requested Departure Date", type: "date" }
   ],
 
   reviewFields: [
@@ -239,25 +197,20 @@ const airDocument = {
   ]
 };
 
-// ==========================================
-// OCEAN BILL OF LADING - E19
-// ==========================================
-
 const seaDocument = {
   id: "E19",
   name: "Ocean Bill of Lading",
   mode: "Sea",
   icon: Ship,
-
   description:
-    "Ocean cargo transport document issued by the shipping line or freight forwarder.",
+    "Bill of Lading issued by the shipping line or freight forwarder.",
 
   fields: [
     { name: "shipperName", label: "Shipper Name", required: true },
     { name: "shipperAddress", label: "Shipper Address", type: "textarea" },
     { name: "consigneeName", label: "Consignee Name", required: true },
     { name: "notifyParty", label: "Notify Party" },
-    { name: "shippingLine", label: "Preferred Shipping Line" },
+    { name: "shippingCompany", label: "Shipping Line", required: true },
     { name: "portOfLoading", label: "Port of Loading", required: true },
     { name: "portOfDischarge", label: "Port of Discharge", required: true },
     { name: "placeOfDelivery", label: "Place of Delivery" },
@@ -271,13 +224,13 @@ const seaDocument = {
       options: ["Prepaid", "Collect"]
     },
     { name: "specialInstructions", label: "Special Shipping Instructions", type: "textarea" },
-    { name: "requestedDepartureDate", label: "Requested Departure Date", type: "date" }
+    { name: "departureDate", label: "Requested Departure Date", type: "date" }
   ],
 
   reviewFields: [
     { name: "blNumber", label: "Bill of Lading Number", required: true },
     { name: "blDate", label: "B/L Issue Date", type: "date", required: true },
-    { name: "shippingLine", label: "Shipping Line", required: true },
+    { name: "shippingCompany", label: "Shipping Line", required: true },
     { name: "bookingNumber", label: "Booking Number" },
     { name: "vesselName", label: "Vessel Name" },
     { name: "voyageNumber", label: "Voyage Number" },
@@ -297,10 +250,6 @@ const seaDocument = {
   ]
 };
 
-// ==========================================
-// MAIN COMPONENT
-// ==========================================
-
 export default function Transportation({
   shipment,
   onUpdateDocument,
@@ -315,23 +264,8 @@ export default function Transportation({
   const ActiveIcon = activeDocument.icon;
   const documentId = activeDocument.id;
 
-  const [showDocument, setShowDocument] = useState(false);
-  const [activeTab, setActiveTab] = useState("instructions");
-
-  const [instructionData, setInstructionData] = useState({});
-  const [reviewData, setReviewData] = useState({});
-  const [containers, setContainers] = useState([createContainer()]);
-
-  const [attachment, setAttachment] = useState(null);
-  const [savedMessage, setSavedMessage] = useState("");
-  const [messageType, setMessageType] = useState("success");
-
   const savedDocument = shipment?.documents?.[documentId] || {};
   const status = savedDocument.status || "Pending";
-
-  // ==========================================
-  // E12 BOOKING + E17 CUSTOMS DATA
-  // ==========================================
 
   const bookingRecord = shipment?.documents?.E12 || {};
   const bookingData = getDocumentData(bookingRecord);
@@ -339,30 +273,55 @@ export default function Transportation({
   const customsRecord = shipment?.documents?.E17 || {};
   const customsData = getDocumentData(customsRecord);
 
-  // Support both top-level and nested E17 LEO fields.
   const leoStatus =
     customsRecord.leoStatus ||
     customsData.leoStatus ||
+    customsData.formData?.leoStatus ||
     "Pending";
 
   const leoGranted =
     customsRecord.status === "Confirmed" &&
     leoStatus === "Granted";
 
+  const [showDocument, setShowDocument] = useState(false);
+  const [activeTab, setActiveTab] = useState("instructions");
+  const [instructionData, setInstructionData] = useState({});
+  const [reviewData, setReviewData] = useState({});
+  const [containers, setContainers] = useState([]);
+  const [attachment, setAttachment] = useState(null);
+  const [savedMessage, setSavedMessage] = useState("");
+  const [messageType, setMessageType] = useState("success");
+
+  const paymentRecords =
+    shipment?.paymentRecords ||
+    shipment?.payments ||
+    shipment?.paymentDetails?.records ||
+    [];
+
+  const paymentReceived =
+    shipment?.paymentReceived === true ||
+    String(shipment?.paymentStatus || "").toLowerCase() === "received" ||
+    (Array.isArray(paymentRecords) && paymentRecords.length > 0);
+
+  const paymentTerms = String(
+    shipment?.paymentTerms ||
+    shipment?.paymentMethod ||
+    shipment?.paymentType ||
+    ""
+  ).toLowerCase();
+
+  const isLC = paymentTerms.includes("lc") ||
+    paymentTerms.includes("letter of credit");
+
   const vgmCompleted =
     Boolean(instructionData.vgmVerified) &&
     Number(instructionData.vgmWeight) > 0 &&
     Boolean(String(instructionData.vgmMethod || "").trim());
 
-  const loadingAtCFS =
-    instructionData.loadingLocation === "CFS";
+  const loadingAtCFS = instructionData.loadingLocation === "CFS";
 
-  const portEntryReady =
-    leoGranted && vgmCompleted;
-
-  // ==========================================
-  // INITIALIZE
-  // ==========================================
+  const cfsLoadingReady = !loadingAtCFS || leoGranted;
+  const portEntryReady = leoGranted && vgmCompleted;
 
   useEffect(() => {
     const saved = shipment?.documents?.[documentId] || {};
@@ -378,7 +337,9 @@ export default function Transportation({
             { length: Math.min(bookingCount, 50) },
             () => createContainer(bookingSize)
           )
-        : [createContainer(bookingSize)];
+        : isSea
+          ? [createContainer(bookingSize)]
+          : [];
 
     setInstructionData({
       ...defaults,
@@ -389,34 +350,26 @@ export default function Transportation({
       ...(saved.instructionData || {})
     });
 
-    setReviewData(saved.reviewData || {});
+    setReviewData({
+      originalBLReleaseStatus: "Hold",
+      ...(saved.reviewData || {})
+    });
+
     setContainers(initialContainers);
     setAttachment(saved.attachment || null);
-
     setShowDocument(false);
     setActiveTab("instructions");
     setSavedMessage("");
   }, [shipment?.id, documentId]);
-
-  // ==========================================
-  // MESSAGE HELPER
-  // ==========================================
 
   const showMessage = (message, type = "success") => {
     setSavedMessage(message);
     setMessageType(type);
   };
 
-  // ==========================================
-  // UPDATE DOCUMENT
-  // ==========================================
-
   const updateDocument = data => {
     if (!onUpdateDocument) {
-      showMessage(
-        "Unable to save. Shipment connection is missing.",
-        "error"
-      );
+      showMessage("Shipment connection is missing. Unable to save.", "error");
       return false;
     }
 
@@ -424,16 +377,11 @@ export default function Transportation({
     return true;
   };
 
-  // ==========================================
-  // FORM CHANGE HANDLERS
-  // ==========================================
-
   const handleInstructionChange = (name, value) => {
     setInstructionData(previous => ({
       ...previous,
       [name]: value
     }));
-
     setSavedMessage("");
   };
 
@@ -442,13 +390,8 @@ export default function Transportation({
       ...previous,
       [name]: value
     }));
-
     setSavedMessage("");
   };
-
-  // ==========================================
-  // CONTAINER HANDLERS
-  // ==========================================
 
   const handleContainerChange = (id, name, value) => {
     setContainers(previous =>
@@ -458,7 +401,6 @@ export default function Transportation({
           : container
       )
     );
-
     setSavedMessage("");
   };
 
@@ -477,10 +419,6 @@ export default function Transportation({
     );
   };
 
-  // ==========================================
-  // AUTOFILL
-  // ==========================================
-
   const handleAutofill = () => {
     const defaults = getTransportDefaults(shipment);
 
@@ -491,15 +429,13 @@ export default function Transportation({
 
     if (isSea && Number(defaults.containerCount) > 0) {
       setContainers(previous => {
-        if (
-          previous.some(container =>
-            container.containerNumber ||
-            container.sealNumber ||
-            container.grossWeight
-          )
-        ) {
-          return previous;
-        }
+        const hasEnteredData = previous.some(container =>
+          container.containerNumber ||
+          container.sealNumber ||
+          container.grossWeight
+        );
+
+        if (hasEnteredData) return previous;
 
         return Array.from(
           { length: Math.min(Number(defaults.containerCount), 50) },
@@ -508,14 +444,8 @@ export default function Transportation({
       });
     }
 
-    showMessage(
-      "Company, shipment and E12 booking details refreshed successfully."
-    );
+    showMessage("Company, shipment and booking details refreshed.");
   };
-
-  // ==========================================
-  // FILE UPLOAD
-  // ==========================================
 
   const handleAttachment = event => {
     const file = event.target.files?.[0];
@@ -527,78 +457,92 @@ export default function Transportation({
       "image/png"
     ];
 
-    if (file.type && !allowedTypes.includes(file.type)) {
-      showMessage(
-        "Please upload a PDF, JPG or PNG file.",
-        "error"
-      );
-
+    if (!allowedTypes.includes(file.type)) {
+      showMessage("Upload only PDF, JPG or PNG files.", "error");
       event.target.value = "";
       return;
     }
 
-    // Prototype stores file metadata, not actual file bytes.
-    setAttachment({
-      name: file.name,
-      size: file.size,
-      type: file.type
-    });
+    if (file.size > MAX_FILE_SIZE) {
+      showMessage("File size must be 2 MB or less for this prototype.", "error");
+      event.target.value = "";
+      return;
+    }
 
-    setSavedMessage("");
+    const reader = new FileReader();
+
+    reader.onload = () => {
+      setAttachment({
+        name: file.name,
+        size: file.size,
+        type: file.type,
+        dataUrl: reader.result
+      });
+      setSavedMessage("File attached. Save the review details to keep it.");
+    };
+
+    reader.onerror = () => {
+      showMessage("Unable to read this file. Please try again.", "error");
+    };
+
+    reader.readAsDataURL(file);
     event.target.value = "";
   };
 
-  // ==========================================
-  // VGM HANDLER
-  // ==========================================
-
-  const handleVgmVerification = checked => {
-    setInstructionData(previous => ({
-      ...previous,
-      vgmVerified: checked
-    }));
-
-    setSavedMessage("");
-  };
-
-  // ==========================================
-  // SUBMIT SHIPPING INSTRUCTIONS
-  // ==========================================
-
-  const handleSubmitInstructions = event => {
-    event.preventDefault();
-
-    const requiredFields = activeDocument.fields.filter(
-      field => field.required
-    );
+  const validateInstructionFields = () => {
+    const requiredFields = activeDocument.fields.filter(field => field.required);
 
     const missingField = requiredFields.find(field =>
       !String(instructionData[field.name] ?? "").trim()
     );
 
     if (missingField) {
-      showMessage(
-        `Please enter ${missingField.label}.`,
-        "error"
-      );
-      return;
+      showMessage(`Please enter ${missingField.label}.`, "error");
+      return false;
     }
 
     if (isSea) {
+      const expectedCount = Number(bookingData.containerCount || 0);
+
+      if (expectedCount > 0 && containers.length !== expectedCount) {
+        showMessage(
+          `Booking confirmation has ${expectedCount} container(s). Please enter exactly ${expectedCount} container row(s).`,
+          "error"
+        );
+        return false;
+      }
+
       const invalidContainer = containers.some(container =>
         !String(container.containerNumber || "").trim() ||
         !String(container.sealNumber || "").trim() ||
+        !String(container.containerSize || "").trim() ||
         !container.grossWeight ||
         Number(container.grossWeight) <= 0
       );
 
       if (invalidContainer) {
         showMessage(
-          "Enter container number, seal number and valid gross weight for every container.",
+          "Enter container number, seal number, size and valid gross weight for every container.",
           "error"
         );
-        return;
+        return false;
       }
+    }
+
+    return true;
+  };
+
+  const handleSaveInstructions = event => {
+    event.preventDefault();
+
+    if (!validateInstructionFields()) return;
+
+    if (isSea && loadingAtCFS && !leoGranted) {
+      showMessage(
+        "CFS loading cannot proceed until Customs LEO is granted.",
+        "error"
+      );
+      return;
     }
 
     const success = updateDocument({
@@ -607,49 +551,58 @@ export default function Transportation({
       containers: isSea ? containers : [],
       reviewData,
       attachment,
-
-      // Preserve a previously confirmed transport document.
-      status:
-        savedDocument.status === "Confirmed"
-          ? "Confirmed"
-          : "Requested",
-
-      requestedAt: new Date().toISOString()
+      instructionStatus: "Prepared",
+      instructionsPreparedAt: new Date().toISOString()
     });
 
     if (success) {
-      showMessage("Shipping Instructions submitted successfully.");
+      showMessage(
+        "Shipping Instructions saved. Use Print / Save as PDF, then share them with the carrier manually."
+      );
     }
   };
 
-  // ==========================================
-  // SAVE RECEIVED DOCUMENT REVIEW
-  // ==========================================
+  const handlePrintInstructions = () => {
+    if (!validateInstructionFields()) return;
 
-  const handleSaveReview = event => {
-    event.preventDefault();
-
-    if (!attachment) {
+    if (isSea && loadingAtCFS && !leoGranted) {
       showMessage(
-        `Please upload the ${activeDocument.name} first.`,
+        "CFS loading instructions cannot proceed until LEO is granted.",
         "error"
       );
       return;
     }
 
-    const requiredFields = activeDocument.reviewFields.filter(
-      field => field.required
-    );
+    window.print();
+  };
+
+  const handleSaveReview = event => {
+    event.preventDefault();
+
+    if (!attachment?.dataUrl) {
+      showMessage(
+        `Please upload the issued ${activeDocument.name} file.`,
+        "error"
+      );
+      return;
+    }
+
+    const requiredFields = activeDocument.reviewFields.filter(field => field.required);
 
     const missingField = requiredFields.find(field =>
       !String(reviewData[field.name] ?? "").trim()
     );
 
     if (missingField) {
-      showMessage(
-        `Please enter ${missingField.label}.`,
-        "error"
-      );
+      showMessage(`Please enter ${missingField.label}.`, "error");
+      return;
+    }
+
+    const issueDate = isSea ? reviewData.blDate : reviewData.awbDate;
+    const today = new Date().toISOString().slice(0, 10);
+
+    if (issueDate && issueDate > today) {
+      showMessage("Document issue date cannot be in the future.", "error");
       return;
     }
 
@@ -664,54 +617,60 @@ export default function Transportation({
     });
 
     if (success) {
-      showMessage(
-        "Document details saved. Please review and confirm."
-      );
+      showMessage("Received transport document details saved. Review before confirmation.");
     }
   };
 
-  // ==========================================
-  // CONFIRM DOCUMENT
-  // ==========================================
-
   const handleConfirm = () => {
-    if (!attachment) {
-      showMessage(
-        "Please upload the transport document first.",
-        "error"
-      );
+    if (!attachment?.dataUrl) {
+      showMessage("Please upload the issued transport document first.", "error");
       return;
     }
 
-    const requiredFields = activeDocument.reviewFields.filter(
-      field => field.required
-    );
-
+    const requiredFields = activeDocument.reviewFields.filter(field => field.required);
     const missingField = requiredFields.find(field =>
       !String(reviewData[field.name] ?? "").trim()
     );
 
     if (missingField) {
-      showMessage(
-        `Please enter ${missingField.label}.`,
-        "error"
-      );
+      showMessage(`Please enter ${missingField.label}.`, "error");
       return;
     }
 
-    const issueDate = isSea
-      ? reviewData.blDate
-      : reviewData.awbDate;
+    const issueDate = isSea ? reviewData.blDate : reviewData.awbDate;
+    const today = new Date().toISOString().slice(0, 10);
 
-    if (
-      issueDate &&
-      issueDate > new Date().toISOString().slice(0, 10)
-    ) {
-      showMessage(
-        "Document issue date cannot be in the future.",
-        "error"
-      );
+    if (issueDate && issueDate > today) {
+      showMessage("Document issue date cannot be in the future.", "error");
       return;
+    }
+
+    if (isSea && reviewData.originalBLReleaseStatus === "Released") {
+      if (!paymentReceived) {
+        showMessage(
+          "Original Bill of Lading must remain on hold until payment is recorded.",
+          "error"
+        );
+        return;
+      }
+
+      if (isLC && !reviewData.lcConditionsSatisfied) {
+        showMessage(
+          "For an LC shipment, confirm that the applicable LC conditions are satisfied before releasing the original B/L.",
+          "error"
+        );
+        return;
+      }
+
+      if (!reviewData.originalBLReleaseDate) {
+        showMessage("Enter the original B/L release date.", "error");
+        return;
+      }
+
+      if (reviewData.originalBLReleaseDate > today) {
+        showMessage("B/L release date cannot be in the future.", "error");
+        return;
+      }
     }
 
     const success = updateDocument({
@@ -725,15 +684,9 @@ export default function Transportation({
     });
 
     if (success) {
-      showMessage(
-        `${activeDocument.name} confirmed successfully.`
-      );
+      showMessage(`${activeDocument.name} confirmed successfully.`);
     }
   };
-
-  // ==========================================
-  // RENDER FORM FIELDS
-  // ==========================================
 
   const renderFields = (fields, values, changeHandler) =>
     fields.map(field => {
@@ -745,32 +698,23 @@ export default function Transportation({
         required: Boolean(field.required),
         value: values[field.name] ?? "",
         placeholder: `Enter ${field.label.toLowerCase()}`,
-        onChange: event =>
-          changeHandler(field.name, event.target.value)
+        onChange: event => changeHandler(field.name, event.target.value)
       };
 
       return (
         <div className="transport-field" key={field.name}>
           <label htmlFor={fieldId}>
             {field.label}
-
-            {field.required && (
-              <span className="transport-required"> *</span>
-            )}
+            {field.required && <span className="transport-required"> *</span>}
           </label>
 
           {field.type === "textarea" ? (
             <textarea {...commonProps} rows={3} />
           ) : field.type === "select" ? (
             <select {...commonProps}>
-              <option value="">
-                Select {field.label}
-              </option>
-
+              <option value="">Select {field.label}</option>
               {field.options.map(option => (
-                <option value={option} key={option}>
-                  {option}
-                </option>
+                <option value={option} key={option}>{option}</option>
               ))}
             </select>
           ) : (
@@ -785,84 +729,46 @@ export default function Transportation({
       );
     });
 
-  // ==========================================
-  // BOOKING INFORMATION
-  // ==========================================
-
   const renderBookingInformation = () => (
     <div className="transport-instruction-note">
       <Ship size={18} />
-
       <div>
         <strong>E12 Booking Confirmation Details</strong>
-
         <p>
-          Booking information is automatically loaded from
-          Pre-Shipment. Update it in E12 if any booking detail changes.
+          These details are loaded from the booking confirmation recorded in Pre-Shipment.
+          Update E12 if the carrier changes the booking.
         </p>
 
         <div className="transport-booking-summary">
-          <p>
-            <strong>Booking Number:</strong>{" "}
-            {bookingData.bookingNumber || "Not available yet"}
-          </p>
-
-          <p>
-            <strong>Shipping Company:</strong>{" "}
-            {bookingData.shippingCompany || "Not available yet"}
-          </p>
-
-          <p>
-            <strong>Vessel:</strong>{" "}
-            {bookingData.vesselName || "Not available yet"}
-          </p>
-
-          <p>
-            <strong>Document Cut-off:</strong>{" "}
-            {bookingData.documentCutoff || "Not available"}
-          </p>
-
-          <p>
-            <strong>Cargo Cut-off:</strong>{" "}
-            {bookingData.cargoCutoff || "Not available"}
-          </p>
+          <p><strong>Booking Number:</strong> {bookingData.bookingNumber || "Not available"}</p>
+          <p><strong>Shipping Line:</strong> {bookingData.shippingCompany || "Not available"}</p>
+          <p><strong>Vessel:</strong> {bookingData.vesselName || "Not available"}</p>
+          <p><strong>Document Cut-off:</strong> {bookingData.documentCutoff || "Not available"}</p>
+          <p><strong>Cargo Cut-off:</strong> {bookingData.cargoCutoff || "Not available"}</p>
+          <p><strong>Booked Containers:</strong> {bookingData.containerCount || "Not specified"}</p>
         </div>
       </div>
     </div>
   );
-
-  // ==========================================
-  // CONTAINER SECTION
-  // ==========================================
 
   const renderContainers = () => (
     <div className="transport-container-section">
       <div className="transport-container-heading">
         <div>
           <h4>Container Details</h4>
-
           <p>
-            Enter individual container number, seal number, size and weight.
-            E12 booking container count:{" "}
+            Record each container separately. Booking count:{" "}
             {bookingData.containerCount || "Not specified"}.
           </p>
         </div>
 
-        <button
-          type="button"
-          className="transport-add-container-btn"
-          onClick={addContainer}
-        >
-          <Plus size={15} />
-          Add Container
+        <button type="button" className="transport-add-container-btn" onClick={addContainer}>
+          <Plus size={15} /> Add Container
         </button>
       </div>
 
       {containers.map((container, index) => (
-        <div
-          className="transport-container-card"
-          key={container.id}
-        >
+        <div className="transport-container-card" key={container.id}>
           <div className="transport-container-card-heading">
             <strong>Container {index + 1}</strong>
 
@@ -872,8 +778,7 @@ export default function Transportation({
                 className="transport-remove-container-btn"
                 onClick={() => removeContainer(container.id)}
               >
-                <Trash2 size={15} />
-                Remove
+                <Trash2 size={15} /> Remove
               </button>
             )}
           </div>
@@ -881,47 +786,32 @@ export default function Transportation({
           <div className="transport-fields-grid">
             <div className="transport-field">
               <label>Container Number *</label>
-
               <input
                 value={container.containerNumber}
                 placeholder="Enter container number"
                 onChange={event =>
-                  handleContainerChange(
-                    container.id,
-                    "containerNumber",
-                    event.target.value
-                  )
+                  handleContainerChange(container.id, "containerNumber", event.target.value)
                 }
               />
             </div>
 
             <div className="transport-field">
               <label>Seal Number *</label>
-
               <input
                 value={container.sealNumber}
                 placeholder="Enter seal number"
                 onChange={event =>
-                  handleContainerChange(
-                    container.id,
-                    "sealNumber",
-                    event.target.value
-                  )
+                  handleContainerChange(container.id, "sealNumber", event.target.value)
                 }
               />
             </div>
 
             <div className="transport-field">
               <label>Container Size *</label>
-
               <select
                 value={container.containerSize}
                 onChange={event =>
-                  handleContainerChange(
-                    container.id,
-                    "containerSize",
-                    event.target.value
-                  )
+                  handleContainerChange(container.id, "containerSize", event.target.value)
                 }
               >
                 <option value="20 FT">20 FT</option>
@@ -934,7 +824,6 @@ export default function Transportation({
 
             <div className="transport-field">
               <label>Gross Weight *</label>
-
               <input
                 type="number"
                 min="0"
@@ -942,11 +831,7 @@ export default function Transportation({
                 value={container.grossWeight}
                 placeholder="Enter weight"
                 onChange={event =>
-                  handleContainerChange(
-                    container.id,
-                    "grossWeight",
-                    event.target.value
-                  )
+                  handleContainerChange(container.id, "grossWeight", event.target.value)
                 }
               />
             </div>
@@ -956,20 +841,14 @@ export default function Transportation({
     </div>
   );
 
-  // ==========================================
-  // LOADING LOCATION + VGM
-  // ==========================================
-
   const renderLoadingAndVgm = () => (
     <>
       <div className="transport-container-section">
         <div className="transport-container-heading">
           <div>
             <h4>Loading Location</h4>
-
             <p>
-              Select where the cargo will be loaded.
-              CFS loading and port entry are subject to customs clearance.
+              Choose where the cargo is loaded. CFS loading must wait for Customs LEO.
             </p>
           </div>
         </div>
@@ -977,38 +856,37 @@ export default function Transportation({
         <div className="transport-fields-grid">
           <div className="transport-field">
             <label>Loading Location *</label>
-
             <select
               value={instructionData.loadingLocation || "Factory"}
               onChange={event =>
-                handleInstructionChange(
-                  "loadingLocation",
-                  event.target.value
-                )
+                handleInstructionChange("loadingLocation", event.target.value)
               }
             >
-              <option value="Factory">Factory</option>
-              <option value="CFS">CFS</option>
+              <option value="Factory">Factory Loading</option>
+              <option value="CFS">CFS Loading</option>
             </select>
           </div>
         </div>
+
+        {loadingAtCFS && !leoGranted && (
+          <div className="transport-warning">
+            <AlertCircle size={17} />
+            CFS loading is blocked until the Customs LEO is granted.
+          </div>
+        )}
       </div>
 
       <div className="transport-container-section">
         <div className="transport-container-heading">
           <div>
             <h4>Verified Gross Mass (VGM)</h4>
-
-            <p>
-              Enter the verified gross mass before port entry for sea cargo.
-            </p>
+            <p>VGM verification is required before sea cargo port entry.</p>
           </div>
         </div>
 
         <div className="transport-fields-grid">
           <div className="transport-field">
             <label>Verified Gross Weight *</label>
-
             <input
               type="number"
               min="0"
@@ -1016,32 +894,23 @@ export default function Transportation({
               value={instructionData.vgmWeight || ""}
               placeholder="Enter VGM weight"
               onChange={event =>
-                handleInstructionChange(
-                  "vgmWeight",
-                  event.target.value
-                )
+                handleInstructionChange("vgmWeight", event.target.value)
               }
             />
           </div>
 
           <div className="transport-field">
             <label>VGM Method *</label>
-
             <select
               value={instructionData.vgmMethod || ""}
               onChange={event =>
-                handleInstructionChange(
-                  "vgmMethod",
-                  event.target.value
-                )
+                handleInstructionChange("vgmMethod", event.target.value)
               }
             >
               <option value="">Select VGM method</option>
-
               <option value="Method 1 - Weigh packed container">
                 Method 1 - Weigh packed container
               </option>
-
               <option value="Method 2 - Calculate total weight">
                 Method 2 - Calculate total weight
               </option>
@@ -1054,125 +923,232 @@ export default function Transportation({
             type="checkbox"
             checked={Boolean(instructionData.vgmVerified)}
             onChange={event =>
-              handleVgmVerification(event.target.checked)
+              handleInstructionChange("vgmVerified", event.target.checked)
             }
           />
-
           I confirm that the VGM details have been verified.
         </label>
       </div>
     </>
   );
 
-  // ==========================================
-  // READINESS STATUS
-  // ==========================================
-
   const renderReadiness = () => (
     <div className="transport-container-section">
       <div className="transport-container-heading">
         <div>
-          <h4>
-            <ShieldCheck size={18} />
-            Customs & Port Entry Readiness
-          </h4>
-
-          <p>
-            Readiness is calculated from the confirmed Shipping Bill
-            and the VGM details entered above.
-          </p>
+          <h4><ShieldCheck size={18} /> Customs & Port Entry Readiness</h4>
+          <p>Readiness depends on confirmed LEO and verified VGM.</p>
         </div>
       </div>
 
       <div className="transport-readiness-list">
         <div className="transport-readiness-item">
-          {leoGranted ? (
-            <CheckCircle2 size={18} />
-          ) : (
-            <AlertCircle size={18} />
-          )}
-
+          {leoGranted ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}
           <div>
-            <strong>Customs LEO Status</strong>
-
+            <strong>Customs LEO</strong>
             <p>
               {leoGranted
-                ? "LEO Granted — E17 Shipping Bill is confirmed."
-                : `Not ready — E17 status: ${customsRecord.status || "Not Started"}, LEO: ${leoStatus}.`}
+                ? "LEO Granted — Shipping Bill is confirmed."
+                : `Not ready. E17 status: ${customsRecord.status || "Not Started"}; LEO: ${leoStatus}.`}
             </p>
           </div>
         </div>
 
         <div className="transport-readiness-item">
-          {vgmCompleted ? (
-            <CheckCircle2 size={18} />
-          ) : (
-            <AlertCircle size={18} />
-          )}
-
+          {vgmCompleted ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}
           <div>
             <strong>VGM Verification</strong>
-
             <p>
               {vgmCompleted
                 ? `VGM verified: ${instructionData.vgmWeight}`
-                : "VGM weight, method and verification are required."}
+                : "Enter VGM weight, method and verification."}
             </p>
           </div>
         </div>
 
         <div className="transport-readiness-item">
-          {portEntryReady ? (
-            <PackageCheck size={18} />
-          ) : (
-            <AlertCircle size={18} />
-          )}
+          {cfsLoadingReady ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}
+          <div>
+            <strong>Cargo Loading Readiness</strong>
+            <p>
+              {cfsLoadingReady
+                ? loadingAtCFS
+                  ? "CFS loading can proceed because LEO is granted."
+                  : "Factory loading selected."
+                : "CFS loading is waiting for Customs LEO."}
+            </p>
+          </div>
+        </div>
 
+        <div className="transport-readiness-item">
+          {portEntryReady ? <PackageCheck size={18} /> : <AlertCircle size={18} />}
           <div>
             <strong>Port Entry Readiness</strong>
-
             <p>
               {portEntryReady
                 ? "LEO and VGM requirements are complete."
-                : "Port entry is not ready. Complete both LEO and VGM requirements first."}
+                : "Port entry is blocked until both LEO and VGM are complete."}
             </p>
           </div>
         </div>
       </div>
-
-      {loadingAtCFS && !leoGranted && (
-        <div className="transport-instruction-note">
-          <AlertCircle size={17} />
-
-          <div>
-            <strong>CFS loading is waiting for Customs LEO</strong>
-
-            <p>
-              The shipment cannot proceed to the port until LEO is granted.
-            </p>
-          </div>
-        </div>
-      )}
     </div>
   );
 
-  // ==========================================
-  // UI
-  // ==========================================
+  const renderOriginalBLRelease = () => (
+    <div className="transport-container-section">
+      <div className="transport-container-heading">
+        <div>
+          <h4>Original Bill of Lading Release</h4>
+          <p>
+            Keep the original B/L on hold until payment is recorded.
+            For LC shipments, confirm applicable LC conditions before release.
+          </p>
+        </div>
+      </div>
+
+      <div className="transport-fields-grid">
+        <div className="transport-field">
+          <label>Original B/L Status</label>
+          <select
+            value={reviewData.originalBLReleaseStatus || "Hold"}
+            onChange={event =>
+              handleReviewChange("originalBLReleaseStatus", event.target.value)
+            }
+          >
+            <option value="Hold">Hold — Do not release</option>
+            <option value="Released">Released</option>
+          </select>
+        </div>
+
+        {reviewData.originalBLReleaseStatus === "Released" && (
+          <div className="transport-field">
+            <label>Original B/L Release Date *</label>
+            <input
+              type="date"
+              value={reviewData.originalBLReleaseDate || ""}
+              onChange={event =>
+                handleReviewChange("originalBLReleaseDate", event.target.value)
+              }
+            />
+          </div>
+        )}
+      </div>
+
+      {isLC && (
+        <label className="transport-vgm-check">
+          <input
+            type="checkbox"
+            checked={Boolean(reviewData.lcConditionsSatisfied)}
+            onChange={event =>
+              handleReviewChange("lcConditionsSatisfied", event.target.checked)
+            }
+          />
+          Applicable Letter of Credit conditions have been checked and satisfied.
+        </label>
+      )}
+
+      <div className={`transport-payment-status ${paymentReceived ? "ready" : "waiting"}`}>
+        {paymentReceived ? <CheckCircle2 size={17} /> : <AlertCircle size={17} />}
+        {paymentReceived
+          ? "Payment record detected."
+          : "No payment record detected yet. Original B/L must remain on hold."}
+      </div>
+    </div>
+  );
+
+  const renderPrintDocument = () => (
+    <div className="transport-print-document">
+      <h1>SHIPPING INSTRUCTIONS</h1>
+      <p className="print-subtitle">TradeFlow Export Documentation</p>
+      <hr />
+
+      <h3>Shipment Information</h3>
+      <table>
+        <tbody>
+          <tr><td>Shipment ID</td><td>{shipment?.shipmentId || shipment?.id || "—"}</td></tr>
+          <tr><td>Transport Mode</td><td>{activeDocument.mode}</td></tr>
+          <tr><td>Booking Number</td><td>{instructionData.bookingNumber || "—"}</td></tr>
+          <tr><td>Shipping Line / Airline</td><td>{instructionData.shippingCompany || "—"}</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Parties</h3>
+      <table>
+        <tbody>
+          <tr><td>Shipper</td><td>{instructionData.shipperName || "—"}</td></tr>
+          <tr><td>Shipper Address</td><td>{instructionData.shipperAddress || "—"}</td></tr>
+          <tr><td>Consignee</td><td>{instructionData.consigneeName || "—"}</td></tr>
+          <tr><td>Notify Party</td><td>{instructionData.notifyParty || "—"}</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Cargo & Route</h3>
+      <table>
+        <tbody>
+          <tr><td>Description of Goods</td><td>{instructionData.productDescription || "—"}</td></tr>
+          <tr><td>Packages</td><td>{instructionData.numberOfPackages || "—"}</td></tr>
+          <tr><td>Gross Weight</td><td>{instructionData.grossWeight || "—"}</td></tr>
+          <tr><td>Port / Airport of Loading</td><td>{instructionData.portOfLoading || instructionData.originAirport || "—"}</td></tr>
+          <tr><td>Port / Airport of Discharge</td><td>{instructionData.portOfDischarge || instructionData.destinationAirport || "—"}</td></tr>
+          <tr><td>Departure Date</td><td>{instructionData.departureDate || "—"}</td></tr>
+          <tr><td>Arrival Date</td><td>{instructionData.arrivalDate || "—"}</td></tr>
+          <tr><td>Special Instructions</td><td>{instructionData.specialInstructions || instructionData.handlingInstructions || "—"}</td></tr>
+        </tbody>
+      </table>
+
+      {isSea && (
+        <>
+          <h3>Container Details</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Container No.</th>
+                <th>Seal No.</th>
+                <th>Size</th>
+                <th>Gross Weight</th>
+              </tr>
+            </thead>
+            <tbody>
+              {containers.map(container => (
+                <tr key={container.id}>
+                  <td>{container.containerNumber || "—"}</td>
+                  <td>{container.sealNumber || "—"}</td>
+                  <td>{container.containerSize || "—"}</td>
+                  <td>{container.grossWeight || "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p>Loading Location: {instructionData.loadingLocation || "Factory"}</p>
+          <p>VGM Weight: {instructionData.vgmWeight || "—"}</p>
+          <p>VGM Method: {instructionData.vgmMethod || "—"}</p>
+        </>
+      )}
+
+      <div className="print-signature">
+        <p>Prepared by: {instructionData.shipperName || "Exporter"}</p>
+        <p>Authorised Signatory: __________________________</p>
+        <p>Date: __________________________</p>
+      </div>
+
+      <p className="print-footer">
+        This Shipping Instruction is prepared by the exporter for sharing with the carrier.
+        It is not an AWB or Bill of Lading.
+      </p>
+    </div>
+  );
 
   return (
     <div className="transport-page">
+      {renderPrintDocument()}
+
       {!showDocument ? (
         <>
           <div className="transport-header">
             <div>
-              <button
-                type="button"
-                className="transport-back-btn"
-                onClick={onBack}
-              >
-                <ArrowLeft size={16} />
-                Export Overview
+              <button type="button" className="transport-back-btn" onClick={onBack}>
+                <ArrowLeft size={16} /> Export Overview
               </button>
 
               <span className="transport-eyebrow">
@@ -1180,89 +1156,36 @@ export default function Transportation({
               </span>
 
               <h2>{isSea ? "Sea Shipment" : "Air Shipment"}</h2>
-
-              <p>
-                Manage your {isSea ? "ocean" : "air"} shipment
-                and its transport document.
-              </p>
+              <p>Manage shipping instructions and the received transport document.</p>
             </div>
           </div>
 
           <div className="shipment-overview-card">
             <div className="shipment-overview-heading">
-              <div className="transport-heading-icon">
-                <ActiveIcon size={22} />
-              </div>
-
+              <div className="transport-heading-icon"><ActiveIcon size={22} /></div>
               <div>
-                <span>
-                  TRANSPORTATION / {activeDocument.mode.toUpperCase()}
-                </span>
-
-                <h3>{isSea ? "Sea Shipment" : "Air Shipment"}</h3>
-
-                <p>
-                  {isSea
-                    ? "Manage sea cargo, containers, VGM and Ocean Bill of Lading."
-                    : "Manage air cargo and Air Waybill."}
-                </p>
+                <span>TRANSPORTATION / {activeDocument.mode.toUpperCase()}</span>
+                <h3>{activeDocument.name}</h3>
+                <p>{activeDocument.description}</p>
               </div>
             </div>
 
             <div className="shipment-details-grid">
-              <div>
-                <span>Shipment ID</span>
-
-                <strong>
-                  {shipment?.shipmentId || shipment?.id || "—"}
-                </strong>
-              </div>
-
-              <div>
-                <span>Transport Mode</span>
-                <strong>{activeDocument.mode}</strong>
-              </div>
-
-              <div>
-                <span>Buyer</span>
-
-                <strong>
-                  {shipment?.buyerName || shipment?.buyer || "—"}
-                </strong>
-              </div>
-
-              <div>
-                <span>Product</span>
-                <strong>{shipment?.product || "—"}</strong>
-              </div>
-
-              <div>
-                <span>Quantity</span>
-                <strong>{shipment?.quantity || "—"}</strong>
-              </div>
-
-              <div>
-                <span>Transport Document Status</span>
-                <strong>{status}</strong>
-              </div>
+              <div><span>Shipment ID</span><strong>{shipment?.shipmentId || shipment?.id || "—"}</strong></div>
+              <div><span>Transport Mode</span><strong>{activeDocument.mode}</strong></div>
+              <div><span>Buyer</span><strong>{shipment?.buyerName || shipment?.buyer || "—"}</strong></div>
+              <div><span>Product</span><strong>{shipment?.product || "—"}</strong></div>
+              <div><span>Quantity</span><strong>{shipment?.quantity || "—"}</strong></div>
+              <div><span>Transport Document Status</span><strong>{status}</strong></div>
             </div>
 
             {isSea && (
               <div className="shipment-document-section">
                 <div>
-                  <span className="transport-eyebrow">
-                    CUSTOMS & PORT ENTRY
-                  </span>
-
-                  <h3>
-                    {portEntryReady
-                      ? "Port Entry Ready"
-                      : "Port Entry Pending"}
-                  </h3>
-
+                  <span className="transport-eyebrow">CUSTOMS & PORT ENTRY</span>
+                  <h3>{portEntryReady ? "Port Entry Ready" : "Port Entry Pending"}</h3>
                   <p>
-                    LEO: {leoGranted ? "Granted" : "Pending"} ·
-                    {" "}VGM: {vgmCompleted ? "Verified" : "Pending"}
+                    LEO: {leoGranted ? "Granted" : "Pending"} · VGM: {vgmCompleted ? "Verified" : "Pending"}
                   </p>
                 </div>
               </div>
@@ -1270,10 +1193,7 @@ export default function Transportation({
 
             <div className="shipment-document-section">
               <div>
-                <span className="transport-eyebrow">
-                  {documentId} TRANSPORT DOCUMENT
-                </span>
-
+                <span className="transport-eyebrow">{documentId} TRANSPORT DOCUMENT</span>
                 <h3>{activeDocument.name}</h3>
                 <p>{activeDocument.description}</p>
               </div>
@@ -1287,29 +1207,17 @@ export default function Transportation({
                   setSavedMessage("");
                 }}
               >
-                Open {activeDocument.name}
-                <ArrowRight size={16} />
+                Open Transportation <ArrowRight size={16} />
               </button>
             </div>
           </div>
 
           <div className="transport-footer">
-            <button
-              type="button"
-              className="transport-nav-btn"
-              onClick={onPrevious}
-            >
-              <ArrowLeft size={16} />
-              Previous: Customs Clearance
+            <button type="button" className="transport-nav-btn" onClick={onPrevious}>
+              <ArrowLeft size={16} /> Previous: Customs Clearance
             </button>
-
-            <button
-              type="button"
-              className="transport-nav-btn transport-next-btn"
-              onClick={onNext}
-            >
-              Next: Payment & Closing
-              <ArrowRight size={16} />
+            <button type="button" className="transport-nav-btn transport-next-btn" onClick={onNext}>
+              Next: Payment & Closing <ArrowRight size={16} />
             </button>
           </div>
         </>
@@ -1325,34 +1233,20 @@ export default function Transportation({
                   setSavedMessage("");
                 }}
               >
-                <ArrowLeft size={16} />
-                Back to {isSea ? "Sea Shipment" : "Air Shipment"}
+                <ArrowLeft size={16} /> Back to Transportation
               </button>
 
               <span className="transport-eyebrow">
                 EXPORT DOCUMENTATION / TRANSPORTATION / {documentId}
               </span>
-
               <h2>{activeDocument.name}</h2>
-
-              <p>
-                Manage shipping instructions and the received transport document.
-              </p>
+              <p>Prepare Shipping Instructions and record the carrier-issued document.</p>
             </div>
 
             <div className="transport-progress-info">
-              <strong>
-                {status === "Confirmed"
-                  ? "1 of 1 completed"
-                  : "0 of 1 completed"}
-              </strong>
-
+              <strong>{status === "Confirmed" ? "1 of 1 completed" : "0 of 1 completed"}</strong>
               <div className="transport-progress-track">
-                <span
-                  style={{
-                    width: status === "Confirmed" ? "100%" : "0%"
-                  }}
-                />
+                <span style={{ width: status === "Confirmed" ? "100%" : "0%" }} />
               </div>
             </div>
           </div>
@@ -1365,36 +1259,21 @@ export default function Transportation({
               </div>
 
               <div className="transport-document-tab active">
-                <span className="transport-tab-icon">
-                  <ActiveIcon size={18} />
-                </span>
-
+                <span className="transport-tab-icon"><ActiveIcon size={18} /></span>
                 <span className="transport-tab-text">
                   <small>{documentId}</small>
                   <strong>{activeDocument.name}</strong>
                   <small>{status}</small>
                 </span>
-
-                {status === "Confirmed" && (
-                  <CheckCircle2
-                    size={17}
-                    className="transport-tab-check"
-                  />
-                )}
+                {status === "Confirmed" && <CheckCircle2 size={17} className="transport-tab-check" />}
               </div>
             </aside>
 
             <main className="transport-form-card">
               <div className="transport-form-heading">
-                <div className="transport-heading-icon">
-                  <ActiveIcon size={21} />
-                </div>
-
+                <div className="transport-heading-icon"><ActiveIcon size={21} /></div>
                 <div>
-                  <span>
-                    {documentId} DOCUMENT · {activeDocument.mode.toUpperCase()}
-                  </span>
-
+                  <span>{documentId} DOCUMENT · {activeDocument.mode.toUpperCase()}</span>
                   <h3>{activeDocument.name}</h3>
                   <p>{activeDocument.description}</p>
                 </div>
@@ -1409,8 +1288,7 @@ export default function Transportation({
                     setSavedMessage("");
                   }}
                 >
-                  <Send size={15} />
-                  Shipping Instructions
+                  <FileText size={15} /> Shipping Instructions
                 </button>
 
                 <button
@@ -1421,24 +1299,22 @@ export default function Transportation({
                     setSavedMessage("");
                   }}
                 >
-                  <FileText size={15} />
-                  Received Document
+                  <Upload size={15} /> Received Document
                 </button>
               </div>
 
               {activeTab === "instructions" ? (
-                <form onSubmit={handleSubmitInstructions}>
+                <form onSubmit={handleSaveInstructions}>
                   {isSea && renderBookingInformation()}
 
                   <div className="transport-instruction-note">
-                    <Send size={17} />
-
+                    <FileText size={17} />
                     <div>
-                      <strong>Send Shipping Instructions</strong>
-
+                      <strong>Shipping Instructions — Exporter Prepared</strong>
                       <p>
-                        Enter cargo and route details to share with
-                        your airline, shipping line or freight forwarder.
+                        Enter shipment details, save the instructions, print them as PDF
+                        and share them with the airline or shipping line manually.
+                        This does not create an AWB or Bill of Lading.
                       </p>
                     </div>
                   </div>
@@ -1446,29 +1322,15 @@ export default function Transportation({
                   <div className="transport-attachment-section">
                     <div>
                       <strong>Company & Shipment Details</strong>
-
-                      <p>
-                        Shipper information is connected to Company Setup.
-                        Refresh details whenever your company profile changes.
-                      </p>
+                      <p>Company and shipment details are prefilled. Refresh if the profile changes.</p>
                     </div>
-
-                    <button
-                      type="button"
-                      className="transport-save-btn"
-                      onClick={handleAutofill}
-                    >
-                      <RefreshCw size={15} />
-                      Autofill Details
+                    <button type="button" className="transport-secondary-btn" onClick={handleAutofill}>
+                      <RefreshCw size={15} /> Autofill Details
                     </button>
                   </div>
 
                   <div className="transport-fields-grid">
-                    {renderFields(
-                      activeDocument.fields,
-                      instructionData,
-                      handleInstructionChange
-                    )}
+                    {renderFields(activeDocument.fields, instructionData, handleInstructionChange)}
                   </div>
 
                   {isSea && (
@@ -1480,34 +1342,22 @@ export default function Transportation({
                   )}
 
                   {savedMessage && (
-                    <div
-                      className={`transport-success-message ${
-                        messageType === "error"
-                          ? "transport-error-message"
-                          : ""
-                      }`}
-                    >
-                      {messageType === "error"
-                        ? <AlertCircle size={17} />
-                        : <CheckCircle2 size={17} />}
-
+                    <div className={`transport-success-message ${messageType === "error" ? "transport-error-message" : ""}`}>
+                      {messageType === "error" ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}
                       {savedMessage}
                     </div>
                   )}
 
                   <div className="transport-form-actions">
-                    <span>
-                      <FileText size={15} />
-                      {documentId} · Shipping Instructions
-                    </span>
-
-                    <button
-                      type="submit"
-                      className="transport-save-btn"
-                    >
-                      <Send size={16} />
-                      Submit Instructions
-                    </button>
+                    <span><FileText size={15} /> {documentId} · Shipping Instructions</span>
+                    <div className="transport-action-group">
+                      <button type="submit" className="transport-secondary-btn">
+                        <Save size={16} /> Save Instructions
+                      </button>
+                      <button type="button" className="transport-save-btn" onClick={handlePrintInstructions}>
+                        <Printer size={16} /> Print / Save as PDF
+                      </button>
+                    </div>
                   </div>
                 </form>
               ) : (
@@ -1515,28 +1365,22 @@ export default function Transportation({
                   <div className="transport-attachment-section">
                     <div>
                       <strong>Upload {activeDocument.name}</strong>
-
                       <p>
-                        Upload the issued document received from
-                        your airline, shipping line or forwarder.
+                        Upload the actual document issued by the airline, shipping line
+                        or freight forwarder. TradeFlow does not generate this document.
                       </p>
                     </div>
 
                     <label className="transport-upload-btn">
-                      <Upload size={15} />
-                      Upload File
-
-                      <input
-                        type="file"
-                        accept=".pdf,.jpg,.jpeg,.png"
-                        onChange={handleAttachment}
-                      />
+                      <Upload size={15} /> Upload File
+                      <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={handleAttachment} />
                     </label>
 
                     {attachment && (
                       <div className="transport-attached-file">
                         <Paperclip size={15} />
-                        {attachment.name}
+                        <span>{attachment.name}</span>
+                        <small>{(attachment.size / 1024).toFixed(1)} KB</small>
                       </div>
                     )}
                   </div>
@@ -1544,53 +1388,29 @@ export default function Transportation({
                   <form onSubmit={handleSaveReview}>
                     <div className="transport-instruction-note">
                       <FileText size={17} />
-
                       <div>
-                        <strong>Review Received Document</strong>
-
-                        <p>
-                          Check the uploaded document and enter
-                          its issued details below.
-                        </p>
+                        <strong>Review Carrier-Issued Document</strong>
+                        <p>Compare these details with the uploaded AWB or Bill of Lading.</p>
                       </div>
                     </div>
 
                     <div className="transport-fields-grid">
-                      {renderFields(
-                        activeDocument.reviewFields,
-                        reviewData,
-                        handleReviewChange
-                      )}
+                      {renderFields(activeDocument.reviewFields, reviewData, handleReviewChange)}
                     </div>
 
-                    {savedMessage && (
-                      <div
-                        className={`transport-success-message ${
-                          messageType === "error"
-                            ? "transport-error-message"
-                            : ""
-                        }`}
-                      >
-                        {messageType === "error"
-                          ? <AlertCircle size={17} />
-                          : <CheckCircle2 size={17} />}
+                    {isSea && renderOriginalBLRelease()}
 
+                    {savedMessage && (
+                      <div className={`transport-success-message ${messageType === "error" ? "transport-error-message" : ""}`}>
+                        {messageType === "error" ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}
                         {savedMessage}
                       </div>
                     )}
 
                     <div className="transport-form-actions">
-                      <span>
-                        <FileText size={15} />
-                        {documentId} · Received Document
-                      </span>
-
-                      <button
-                        type="submit"
-                        className="transport-save-btn"
-                      >
-                        <Save size={16} />
-                        Save Review Details
+                      <span><FileText size={15} /> {documentId} · Received Document</span>
+                      <button type="submit" className="transport-save-btn">
+                        <Save size={16} /> Save Review Details
                       </button>
                     </div>
                   </form>
@@ -1599,17 +1419,15 @@ export default function Transportation({
                     <span>
                       {status === "Confirmed"
                         ? "Document confirmed"
-                        : "Confirm after checking the uploaded document"}
+                        : "Confirm only after checking the uploaded document"}
                     </span>
-
                     <button
                       type="button"
                       className="transport-save-btn"
                       onClick={handleConfirm}
-                      disabled={!attachment || status === "Confirmed"}
+                      disabled={!attachment?.dataUrl || status === "Confirmed"}
                     >
-                      <Check size={16} />
-                      Confirm Document
+                      <Check size={16} /> Confirm Document
                     </button>
                   </div>
                 </div>
