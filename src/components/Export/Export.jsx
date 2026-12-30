@@ -26,6 +26,19 @@ import PreShipment from "./PreShipment";
 import CustomsClearance from "./CustomsClearance";
 import Transportation from "./Transportation";
 import PaymentClosing from "./PaymentClosing";
+import {
+  isLetterOfCredit,
+  isBillOfExchangeRequired,
+  isBrokerAuthorisationSaved,
+  isFullPaymentReceived,
+  isSeaTransport,
+  getDocumentData,
+  getExpectedOrderTotal,
+  getTotalPaidAmount,
+  getExpectedCurrency,
+  getNextExportAction,
+  getPaymentRecords
+} from "./exportConstants";
 
 // --------------------------------------------------
 // EXPORT WORKFLOW STAGES
@@ -77,78 +90,39 @@ const stages = [
 ];
 
 // --------------------------------------------------
-// PAYMENT METHOD HELPERS
-// --------------------------------------------------
-
-const getPaymentMethod = (shipment) => {
-  return String(
-    shipment?.payment ||
-    shipment?.paymentTerms ||
-    shipment?.paymentMethod ||
-    ""
-  )
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, " ");
-};
-
-const normalizePaymentMethod = (shipment) => {
-  return getPaymentMethod(shipment).replace(/[\s_-]+/g, "");
-};
-
-const isLetterOfCredit = (payment) => {
-  return [
-    "lc",
-    "letterofcredit",
-    "advance+lc",
-    "advanceandlc",
-    "advanceletterofcredit"
-  ].includes(payment);
-};
-
-const isBillOfExchangeRequired = (payment) => {
-  return (
-    isLetterOfCredit(payment) ||
-    [
-      "d/p",
-      "dp",
-      "documentsagainstpayment",
-      "d/a",
-      "da",
-      "documentsagainstacceptance"
-    ].includes(payment)
-  );
-};
-
-// --------------------------------------------------
 // REQUIRED EXPORT DOCUMENTS
 // --------------------------------------------------
 
 const getRequiredExportDocuments = (shipment) => {
   if (!shipment) return [];
 
+  // E05 (Quotation) and E08 (Export Sales Contract) are optional per workflow rules.
   const required = [
-    "E05",
     "E06",
     "E07",
-    "E08",
     "E10",
     "E11",
     "E12",
     "E15",
-    "E16",
+    "E17C",
     "E17"
   ];
 
-  const payment = normalizePaymentMethod(shipment);
+  // E16: One-time CHA Authorisation Letter — only required if not already saved on broker record.
+  if (
+    shipment.documents?.E16?.status === "Generated" ||
+    !isBrokerAuthorisationSaved()
+  ) {
+    required.push("E16");
+  }
 
   // E09: Letter of Credit document
-  if (isLetterOfCredit(payment)) {
+  if (isLetterOfCredit(shipment)) {
     required.push("E09");
   }
 
   // E20: Bill of Exchange for LC, D/P and D/A
-  if (isBillOfExchangeRequired(payment)) {
+  if (isBillOfExchangeRequired(shipment)) {
     required.push("E20");
   }
 
@@ -167,15 +141,7 @@ const getRequiredExportDocuments = (shipment) => {
 
   // E18: Air Waybill
   // E19: Bill of Lading
-  const transport = String(
-    shipment.transport || "Sea"
-  )
-    .trim()
-    .toLowerCase();
-
-  required.push(
-    transport.includes("air") ? "E18" : "E19"
-  );
+  required.push(isSeaTransport(shipment) ? "E19" : "E18");
 
   // E21: e-BRC required for every export
   required.push("E21");
@@ -187,7 +153,7 @@ const getRequiredExportDocuments = (shipment) => {
 // CREATED DOCUMENTS
 // --------------------------------------------------
 
-// Exporter creates only these seven documents.
+// Exporter creates these documents (Quotation E05 & Sales Contract E08 are optional).
 
 const CREATED_EXPORT_DOCUMENTS = [
   "E05",
@@ -196,6 +162,7 @@ const CREATED_EXPORT_DOCUMENTS = [
   "E10",
   "E11",
   "E16",
+  "E17C",
   "E20"
 ];
 
@@ -207,9 +174,31 @@ const CREATED_EXPORT_DOCUMENTS = [
 //
 // Uploaded alone is not complete.
 
-const isDocumentComplete = (document, documentId) => {
+const isDocumentComplete = (document, documentId, shipment = null) => {
+  if (documentId === "E16" && isBrokerAuthorisationSaved()) {
+    return true;
+  }
+
   if (!document || !document.status) {
     return false;
+  }
+
+  if (documentId === "E21" && shipment) {
+    if (document.status !== "Confirmed") return false;
+    if (!isFullPaymentReceived(shipment)) return false;
+
+    const payments = getPaymentRecords(shipment);
+    const ebrcRecords = getDocumentData(document).records || [];
+    if (payments.length > 0 && Array.isArray(ebrcRecords)) {
+      return payments.every((payment) =>
+        ebrcRecords.some(
+          (record) =>
+            record.paymentId === payment.id &&
+            record.status === "Confirmed"
+        )
+      );
+    }
+    return true;
   }
 
   if (CREATED_EXPORT_DOCUMENTS.includes(documentId)) {
@@ -232,7 +221,8 @@ const getCompletedDocumentCount = (shipment) => {
   return requiredDocuments.filter((documentId) =>
     isDocumentComplete(
       shipment.documents?.[documentId],
-      documentId
+      documentId,
+      shipment
     )
   ).length;
 };
@@ -252,11 +242,14 @@ const getShipmentStatus = (shipment) => {
   const completedCount =
     getCompletedDocumentCount(shipment);
 
-  if (completedCount === requiredDocuments.length) {
+  if (
+    completedCount === requiredDocuments.length &&
+    isFullPaymentReceived(shipment)
+  ) {
     return "Completed";
   }
 
-  if (completedCount > 0) {
+  if (completedCount > 0 || getPaymentRecords(shipment).length > 0) {
     return "In Progress";
   }
 
@@ -275,7 +268,7 @@ const initialShipments = [
     buyerEmail: "john@globalfoods.com",
     buyerPhone: "+1 2345678901",
     country: "United States",
-    destinationPort: "New York",
+    destinationPort: "Port of New York and New Jersey, USA",
     product: "Basmati Rice",
     quantity: "20 MT",
     value: "45000",
@@ -298,7 +291,7 @@ const initialShipments = [
     buyerEmail: "david@mekong.com",
     buyerPhone: "+84 123456789",
     country: "Vietnam",
-    destinationPort: "Ho Chi Minh City",
+    destinationPort: "Ho Chi Minh City, Vietnam",
     product: "Spices",
     quantity: "5 MT",
     value: "12000",
@@ -462,10 +455,14 @@ export default function Export({ initialStage = null }) {
   // ------------------------------------------------
 
   useEffect(() => {
-    localStorage.setItem(
-      "tradeflow-exports",
-      JSON.stringify(shipments)
-    );
+    try {
+      localStorage.setItem(
+        "tradeflow-exports",
+        JSON.stringify(shipments)
+      );
+    } catch (error) {
+      console.error("Unable to save shipments to localStorage:", error);
+    }
   }, [shipments]);
 
   // ------------------------------------------------
@@ -798,6 +795,14 @@ export default function Export({ initialStage = null }) {
           shipment={selected}
           onBack={() => setShowShipmentDetails(false)}
           onEdit={handleEditShipment}
+          onOpenStage={openStage}
+          nextAction={getNextExportAction(selected)}
+          paymentSummary={{
+            expected: getExpectedOrderTotal(selected),
+            paid: getTotalPaidAmount(selected),
+            currency: getExpectedCurrency(selected),
+            fullPaid: isFullPaymentReceived(selected)
+          }}
         />
       ) : activeStage ? (
         <>

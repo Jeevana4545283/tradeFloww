@@ -24,55 +24,26 @@ import {
 } from "lucide-react";
 
 import "./PreShipment.css";
+import {
+  CURRENCIES,
+  COUNTRIES,
+  PORTS,
+  CONTAINER_SIZES,
+  withCurrentOption,
+  todayISO,
+  parseNumericValue,
+  isSeaTransport,
+  isLetterOfCredit,
+  isLCConfirmed,
+  isAdvancePayment,
+  hasAnyPaymentRecorded
+} from "./exportConstants";
 
 // ==========================================
 // CONSTANTS
 // ==========================================
 
-const today = () => new Date().toISOString().slice(0, 10);
-
-const CURRENCIES = ["USD", "EUR", "INR", "GBP", "AED", "SGD", "JPY"];
-
-const COUNTRIES = [
-  "India", "United States", "United Kingdom", "United Arab Emirates",
-  "Vietnam", "Singapore", "Malaysia", "Thailand", "Germany", "France",
-  "Italy", "Netherlands", "Australia", "Canada", "Japan", "China",
-  "Bangladesh", "Sri Lanka", "Nepal", "South Africa", "Other"
-];
-
-const PORTS = [
-  "Nhava Sheva / JNPT",
-  "Mumbai",
-  "Chennai",
-  "Kolkata",
-  "Mundra",
-  "Kandla",
-  "Cochin",
-  "Visakhapatnam",
-  "Tuticorin",
-  "Hyderabad Airport",
-  "Delhi Airport",
-  "Mumbai Airport",
-  "Chennai Airport",
-  "Singapore",
-  "Jebel Ali",
-  "Rotterdam",
-  "Hamburg",
-  "London Gateway",
-  "Los Angeles",
-  "New York",
-  "Ho Chi Minh City",
-  "Bangkok",
-  "Other"
-];
-
-const CONTAINER_SIZES = [
-  "20 FT",
-  "40 FT",
-  "40 FT HC",
-  "45 FT HC",
-  "Other"
-];
+const today = todayISO;
 
 const MAX_FILE_SIZE = 3 * 1024 * 1024;
 
@@ -234,8 +205,8 @@ const receivedDocuments = [
       { name: "portOfDischarge", label: "Port of Discharge", type: "select", options: PORTS },
       { name: "departureDate", label: "Expected Departure Date", type: "date" },
       { name: "arrivalDate", label: "Expected Arrival Date", type: "date" },
-      { name: "documentCutoff", label: "Document Cut-off Date", type: "date" },
-      { name: "cargoCutoff", label: "Cargo Cut-off Date", type: "date" },
+      { name: "documentCutoff", label: "Document Cut-off Date", type: "date", required: true },
+      { name: "cargoCutoff", label: "Cargo Cut-off Date", type: "date", required: true },
       { name: "containerSize", label: "Container Size", type: "select", options: CONTAINER_SIZES },
       { name: "containerCount", label: "Number of Containers", type: "number" }
     ]
@@ -538,12 +509,27 @@ export default function PreShipment({
 
   const isCreated = activeDocument?.action === "generate";
   const status = activeRecord.status || "Not Started";
+  const isSea = isSeaTransport(shipment);
+  const lcBlocked = isLetterOfCredit(shipment) && !isLCConfirmed(shipment);
+  const advancePending =
+    isAdvancePayment(shipment) && !hasAnyPaymentRecorded(shipment);
 
-  const activeFields = isCreated
+  const rawActiveFields = isCreated
     ? activeDocument.fields
     : status === "Uploaded" || status === "Confirmed"
       ? activeDocument.reviewFields
       : activeDocument.requestFields;
+
+  const activeFields = rawActiveFields.filter(field => {
+    if (
+      activeDocument?.id === "E12" &&
+      !isSea &&
+      (field.name === "containerSize" || field.name === "containerCount")
+    ) {
+      return false;
+    }
+    return true;
+  });
 
   const currentDraft = {
     ...makeInitialData(
@@ -716,6 +702,16 @@ export default function PreShipment({
           showMessage(`Enter a valid package count for line ${i + 1}.`, "error");
           return false;
         }
+
+        const net = parseNumericValue(line.netWeight);
+        const gross = parseNumericValue(line.grossWeight);
+        if (net > 0 && gross > 0 && gross < net) {
+          showMessage(
+            `Gross weight cannot be lower than net weight for line ${i + 1}.`,
+            "error"
+          );
+          return false;
+        }
       }
     }
 
@@ -753,7 +749,22 @@ export default function PreShipment({
         return false;
       }
 
-      if (Number(currentDraft.containerCount) <= 0) {
+      if (
+        currentDraft.departureDate &&
+        currentDraft.arrivalDate &&
+        currentDraft.arrivalDate < currentDraft.departureDate
+      ) {
+        showMessage(
+          "Expected arrival date cannot be earlier than expected departure date.",
+          "error"
+        );
+        return false;
+      }
+
+      if (
+        isSea &&
+        Number(currentDraft.containerCount) <= 0
+      ) {
         showMessage("Enter a valid number of containers.", "error");
         return false;
       }
@@ -1002,7 +1013,7 @@ export default function PreShipment({
         ) : field.type === "select" ? (
           <select {...commonProps}>
             <option value="">Select {field.label}</option>
-            {(field.options || []).map(option => (
+            {withCurrentOption(field.options || [], value).map(option => (
               <option key={option} value={option}>{option}</option>
             ))}
           </select>
@@ -1202,7 +1213,7 @@ export default function PreShipment({
           </div>
         ))}
 
-        {isInvoice && (
+        {isInvoice ? (
           <div className="pre-invoice-total">
             <span>Invoice Total</span>
             <strong>
@@ -1210,6 +1221,16 @@ export default function PreShipment({
               {Number(
                 lines.reduce((sum, line) => sum + Number(line.lineTotal || 0), 0)
               ).toFixed(2)}
+            </strong>
+          </div>
+        ) : (
+          <div className="pre-invoice-total">
+            <span>Packing Totals</span>
+            <strong>
+              {lines.reduce((sum, line) => sum + Number(line.packageCount || 0), 0)} pkgs ·{" "}
+              Net {lines.reduce((sum, line) => sum + parseNumericValue(line.netWeight), 0).toFixed(2)} ·{" "}
+              Gross {lines.reduce((sum, line) => sum + parseNumericValue(line.grossWeight), 0).toFixed(2)} ·{" "}
+              {lines.reduce((sum, line) => sum + Number(line.volume || 0), 0).toFixed(3)} CBM
             </strong>
           </div>
         )}
@@ -1341,6 +1362,26 @@ export default function PreShipment({
             )}
           </div>
 
+          {lcBlocked && (
+            <div className="pre-message error" style={{ marginBottom: 14 }}>
+              <AlertCircle size={17} />
+              <span>
+                <strong>LC Hold:</strong> Receive, review and confirm the Letter of Credit (E09)
+                in Orders &amp; Contracts before dispatching or booking this export.
+              </span>
+            </div>
+          )}
+
+          {advancePending && (
+            <div className="pre-workflow-note" style={{ marginBottom: 14 }}>
+              <AlertCircle size={17} />
+              <span>
+                <strong>Advance Order:</strong> Next action is to ask the buyer for the advance
+                payment and record it before shipping the goods.
+              </span>
+            </div>
+          )}
+
           {!isCreated && currentStatus === "Not Started" && (
             <div className="pre-workflow-note">
               <AlertCircle size={17} />
@@ -1467,7 +1508,20 @@ export default function PreShipment({
           Previous: Orders & Contracts
         </button>
 
-        <button type="button" className="pre-nav-btn pre-next-btn" onClick={onNext}>
+        <button
+          type="button"
+          className="pre-nav-btn pre-next-btn"
+          onClick={() => {
+            if (lcBlocked) {
+              showMessage(
+                "Receive, review and confirm the Letter of Credit (E09) before proceeding to Customs Clearance.",
+                "error"
+              );
+              return;
+            }
+            onNext?.();
+          }}
+        >
           Next: Customs Clearance
           <ArrowRight size={16} />
         </button>

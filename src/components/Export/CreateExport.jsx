@@ -1,6 +1,12 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { Plus, X, Search, UserRoundCheck } from "lucide-react";
+import {
+  COUNTRIES,
+  PORTS,
+  CURRENCIES,
+  PAYMENT_OPTIONS
+} from "./exportConstants";
 
 const loadClients = () => {
   try {
@@ -13,58 +19,9 @@ const loadClients = () => {
   }
 };
 
-const countries = [
-  "Australia", "Bangladesh", "Belgium", "Brazil", "Canada",
-  "China", "Denmark", "Egypt", "France", "Germany", "Ghana",
-  "India", "Indonesia", "Italy", "Japan", "Kenya", "Malaysia",
-  "Mexico", "Nepal", "Netherlands", "New Zealand", "Nigeria",
-  "Oman", "Qatar", "Russia", "Saudi Arabia", "Singapore",
-  "South Africa", "South Korea", "Sri Lanka", "Thailand",
-  "Turkey", "United Arab Emirates", "United Kingdom",
-  "United States", "Vietnam"
-];
-
-const ports = [
-  "Nhava Sheva (JNPT), India",
-  "Mumbai Port, India",
-  "Mundra Port, India",
-  "Chennai Port, India",
-  "Kolkata Port, India",
-  "Visakhapatnam Port, India",
-  "Cochin Port, India",
-  "Kandla Port, India",
-  "Singapore Port, Singapore",
-  "Port Klang, Malaysia",
-  "Tanjung Priok, Indonesia",
-  "Shanghai Port, China",
-  "Ningbo-Zhoushan Port, China",
-  "Shenzhen Port, China",
-  "Hong Kong Port, Hong Kong",
-  "Jebel Ali Port, UAE",
-  "Dammam Port, Saudi Arabia",
-  "Port of Rotterdam, Netherlands",
-  "Port of Hamburg, Germany",
-  "Port of Antwerp, Belgium",
-  "Port of Felixstowe, United Kingdom",
-  "Port of Los Angeles, USA",
-  "Port of New York and New Jersey, USA",
-  "Port of Vancouver, Canada",
-  "Port of Santos, Brazil",
-  "Port of Durban, South Africa",
-  "Port of Mombasa, Kenya",
-  "Port of Colombo, Sri Lanka",
-  "Port of Bangkok, Thailand",
-  "Other / Not listed"
-];
-
-const paymentMethods = [
-  "Advance",
-  "LC",
-  "Advance + LC",
-  "D/P",
-  "D/A",
-  "After Shipment (No LC)"
-];
+const countries = COUNTRIES;
+const ports = PORTS;
+const paymentMethods = PAYMENT_OPTIONS;
 
 export default function CreateExport({
   form,
@@ -429,13 +386,11 @@ export default function CreateExport({
               value={form.currency || "USD"}
               onChange={event => updateField("currency", event.target.value)}
             >
-              <option value="USD">USD</option>
-              <option value="EUR">EUR</option>
-              <option value="INR">INR</option>
-              <option value="GBP">GBP</option>
-              <option value="AED">AED</option>
-              <option value="SGD">SGD</option>
-              <option value="JPY">JPY</option>
+              {CURRENCIES.map(currency => (
+                <option key={currency} value={currency}>
+                  {currency}
+                </option>
+              ))}
             </select>
           </label>
 

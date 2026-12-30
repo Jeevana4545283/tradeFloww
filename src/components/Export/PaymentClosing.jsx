@@ -20,8 +20,20 @@ import {
 } from "lucide-react";
 
 import "./PaymentClosing.css";
+import {
+  COMPANY_STORAGE_KEY,
+  CURRENCIES,
+  todayISO,
+  addDaysToISO,
+  mapPaymentTypeForBill,
+  isBillOfExchangeRequired,
+  getCreditDays,
+  getExpectedOrderTotal,
+  getExpectedCurrency,
+  getDocumentData as getData
+} from "./exportConstants";
 
-const COMPANY_KEY = "tradeflow_company_details";
+const COMPANY_KEY = COMPANY_STORAGE_KEY;
 
 const initialBill = {
   billNumber: "",
@@ -64,14 +76,7 @@ const initialEbrc = {
   remarks: ""
 };
 
-const today = () => {
-  const date = new Date();
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
-};
+const today = todayISO;
 
 const isFutureDate = (value) => {
   return Boolean(value && value > today());
@@ -94,30 +99,7 @@ const readCompany = () => {
   }
 };
 
-const getData = (record) =>
-  record?.formData || record?.data || record?.reviewData || {};
-
-const getPaymentMethod = (shipment) =>
-  String(
-    shipment?.payment ||
-    shipment?.paymentTerms ||
-    shipment?.paymentMethod ||
-    ""
-  ).trim().toLowerCase();
-
-const isBillRequired = (shipment) => {
-  const method = getPaymentMethod(shipment);
-  const normalized = method.replace(/[^a-z0-9]/g, "");
-
-  return (
-    normalized.includes("letterofcredit") ||
-    /(^|[^a-z])lc([^a-z]|$)/i.test(method) ||
-    normalized.includes("documentsagainstpayment") ||
-    normalized === "dp" ||
-    normalized.includes("documentsagainstacceptance") ||
-    normalized === "da"
-  );
-};
+const isBillRequired = (shipment) => isBillOfExchangeRequired(shipment);
 
 const readFileAsDataUrl = (file) =>
   new Promise((resolve, reject) => {
@@ -214,8 +196,19 @@ export default function PaymentClosing({
         .filter(Boolean)
         .join(", ");
 
+    const invoice = getData(shipment.documents?.E10);
+    const po = getData(shipment.documents?.E06);
+    const expectedCurrency = getExpectedCurrency(shipment);
+    const expectedAmount = getExpectedOrderTotal(shipment);
+    const creditDays = getCreditDays(shipment);
+    const defaultBillDate = savedBill.billDate || today();
+    const defaultDueDate =
+      savedBill.dueDate ||
+      (creditDays ? addDaysToISO(defaultBillDate, creditDays) : "");
+
     setBillData({
       ...initialBill,
+      billDate: defaultBillDate,
       exporterName: company.companyName || company.name || "",
       exporterAddress,
       exporterIEC: company.iecNumber || company.iec || "",
@@ -225,6 +218,17 @@ export default function PaymentClosing({
         shipment.companyName ||
         shipment.clientName ||
         "",
+      buyerAddress:
+        invoice.buyerAddress ||
+        po.buyerAddress ||
+        shipment.buyerAddress ||
+        "",
+      bankName: company.bankName || "",
+      invoiceNumber: invoice.invoiceNumber || "",
+      billAmount: expectedAmount > 0 ? String(expectedAmount) : "",
+      currency: expectedCurrency,
+      paymentType: mapPaymentTypeForBill(shipment),
+      dueDate: defaultDueDate,
       ...savedBill
     });
 
@@ -239,8 +243,14 @@ export default function PaymentClosing({
     );
 
     setActivePaymentId("");
-    setPaymentForm(initialPayment);
-    setEbrcForm(initialEbrc);
+    setPaymentForm({
+      ...initialPayment,
+      invoiceCurrency: expectedCurrency
+    });
+    setEbrcForm({
+      ...initialEbrc,
+      currency: expectedCurrency
+    });
 
     setBankAdvice(null);
     setEbrcFile(null);
@@ -261,6 +271,18 @@ export default function PaymentClosing({
     (record) => record.paymentId === activePaymentId
   );
 
+  const expectedOrderTotal = getExpectedOrderTotal(shipment);
+  const expectedCurrency = getExpectedCurrency(shipment);
+  const totalPaidAmount = payments.reduce(
+    (sum, payment) => sum + Number(payment.invoiceAmount || 0),
+    0
+  );
+  const remainingAmount = Math.max(0, expectedOrderTotal - totalPaidAmount);
+  const fullPaymentReceived =
+    expectedOrderTotal > 0
+      ? totalPaidAmount + 0.01 >= expectedOrderTotal
+      : payments.length > 0;
+
   const confirmedEbrcCount = ebrcRecords.filter(
     (record) => record.status === "Confirmed"
   ).length;
@@ -280,14 +302,14 @@ export default function PaymentClosing({
     ["Generated", "Confirmed"].includes(billStatus);
 
   const paymentComplete =
-    payments.length > 0 && allPaymentsHaveEbrc;
+    fullPaymentReceived && allPaymentsHaveEbrc;
 
   const allRequiredCompleted =
     billComplete && paymentComplete;
 
   const completedCount =
     (billRequired && billComplete ? 1 : 0) +
-    (payments.length > 0 ? 1 : 0) +
+    (fullPaymentReceived ? 1 : 0) +
     (paymentComplete ? 1 : 0);
 
   const requiredCount = (billRequired ? 1 : 0) + 2;
@@ -328,7 +350,17 @@ export default function PaymentClosing({
   ) => {
     setEbrcRecords(nextRecords);
 
+    const paidSum = paymentList.reduce(
+      (sum, payment) => sum + Number(payment.invoiceAmount || 0),
+      0
+    );
+    const fullPaid =
+      expectedOrderTotal > 0
+        ? paidSum + 0.01 >= expectedOrderTotal
+        : paymentList.length > 0;
+
     const allConfirmed =
+      fullPaid &&
       paymentList.length > 0 &&
       paymentList.every((payment) =>
         nextRecords.some(
@@ -396,6 +428,14 @@ export default function PaymentClosing({
 
     if (isFutureDate(billData.billDate)) {
       return "Bill date cannot be in the future.";
+    }
+
+    if (
+      billData.dueDate &&
+      billData.billDate &&
+      billData.dueDate < billData.billDate
+    ) {
+      return "Due date cannot be earlier than the bill date.";
     }
 
     // Due date can be in the future.
@@ -573,6 +613,7 @@ export default function PaymentClosing({
       : [...payments, payment];
 
     persistPayments(nextPayments);
+    persistEbrcs(ebrcRecords, nextPayments);
 
     setActivePaymentId(paymentId);
     setBankAdvice(payment.bankAdvice);
@@ -586,7 +627,10 @@ export default function PaymentClosing({
 
   const handleNewPayment = () => {
     setActivePaymentId("");
-    setPaymentForm(initialPayment);
+    setPaymentForm({
+      ...initialPayment,
+      invoiceCurrency: expectedCurrency
+    });
     setBankAdvice(null);
     setRemoveBankAdvice(false);
 
@@ -669,10 +713,33 @@ export default function PaymentClosing({
     }
 
     if (
+      ebrcForm.currency &&
+      activePayment.invoiceCurrency &&
+      ebrcForm.currency !== activePayment.invoiceCurrency
+    ) {
+      return `e-BRC currency (${ebrcForm.currency}) must match the linked payment currency (${activePayment.invoiceCurrency}).`;
+    }
+
+    if (
+      Number(ebrcForm.realisedAmount) >
+      Number(activePayment.invoiceAmount || 0) + 0.01
+    ) {
+      return "e-BRC realised amount cannot exceed the linked payment amount.";
+    }
+
+    if (
       isFutureDate(ebrcForm.certificateDate) ||
       isFutureDate(ebrcForm.realisationDate)
     ) {
       return "e-BRC dates cannot be in the future.";
+    }
+
+    if (
+      ebrcForm.certificateDate &&
+      ebrcForm.realisationDate &&
+      ebrcForm.certificateDate < ebrcForm.realisationDate
+    ) {
+      return "e-BRC certificate date cannot be earlier than the realisation date.";
     }
 
     return "";
@@ -773,9 +840,15 @@ export default function PaymentClosing({
     const record = ebrcRecords.find(
       (item) => item.paymentId === payment.id
     );
+    const shippingBill = getData(shipment?.documents?.E17);
 
     setEbrcForm({
       ...initialEbrc,
+      bankName: payment.bankName || "",
+      shippingBillNumber: shippingBill.shippingBillNumber || "",
+      realisedAmount: payment.invoiceAmount || "",
+      currency: payment.invoiceCurrency || expectedCurrency,
+      realisationDate: payment.paymentDate || "",
       ...(record || {})
     });
 
@@ -789,16 +862,23 @@ export default function PaymentClosing({
 
   // Finish export
   const handleFinish = () => {
-    if (!canFinish) {
+    if (!fullPaymentReceived) {
       showError(
-        "Please complete all previous export stages before finishing."
+        `Full payment is required before closing this export. Received ${expectedCurrency} ${totalPaidAmount.toFixed(2)} of ${expectedCurrency} ${expectedOrderTotal.toFixed(2)} (remaining ${expectedCurrency} ${remainingAmount.toFixed(2)}).`
       );
       return;
     }
 
     if (!allRequiredCompleted) {
       showError(
-        "Record at least one payment and confirm an e-BRC for every payment. Generate the required Bill of Exchange as well."
+        "Record full payment and confirm an e-BRC for every payment. Generate the required Bill of Exchange as well."
+      );
+      return;
+    }
+
+    if (!canFinish) {
+      showError(
+        "Please complete all previous export stages before finishing."
       );
       return;
     }
@@ -950,7 +1030,7 @@ export default function PaymentClosing({
             {
               type: "select",
               required: true,
-              choices: ["USD", "INR", "EUR", "GBP", "AED", "JPY"].map(
+              choices: CURRENCIES.map(
                 (v) => ({ value: v, label: v })
               )
             }
@@ -1154,7 +1234,7 @@ export default function PaymentClosing({
             {
               type: "select",
               required: true,
-              choices: ["USD", "INR", "EUR", "GBP", "AED", "JPY"].map(
+              choices: CURRENCIES.map(
                 (v) => ({ value: v, label: v })
               )
             }
@@ -1338,6 +1418,7 @@ export default function PaymentClosing({
                 <th>Invoice Amount</th>
                 <th>INR Amount</th>
                 <th>Bank Reference</th>
+                <th>Advice</th>
                 <th>e-BRC</th>
                 <th>Actions</th>
               </tr>
@@ -1360,6 +1441,16 @@ export default function PaymentClosing({
                     <td>₹{payment.inrAmount}</td>
 
                     <td>{payment.bankReference}</td>
+
+                    <td>
+                      <span
+                        className={`payment-mini-status ${
+                          payment.bankAdvice ? "is-done" : ""
+                        }`}
+                      >
+                        {payment.bankAdvice ? "Attached" : "Missing"}
+                      </span>
+                    </td>
 
                     <td>
                       <span
@@ -1616,11 +1707,13 @@ export default function PaymentClosing({
     }
 
     if (id === "PAYMENTS") {
-      return payments.length > 0 ? "Recorded" : "Pending";
+      if (fullPaymentReceived) return "Received in Full";
+      if (payments.length > 0) return "Partial";
+      return "Pending";
     }
 
     if (id === "E21") {
-      if (payments.length > 0 && allPaymentsHaveEbrc) {
+      if (fullPaymentReceived && allPaymentsHaveEbrc) {
         return "Confirmed";
       }
 
@@ -1636,12 +1729,12 @@ export default function PaymentClosing({
 
   const getStatusClass = (status) => {
     if (
-      ["Generated", "Confirmed", "Recorded"].includes(status)
+      ["Generated", "Confirmed", "Recorded", "Received in Full"].includes(status)
     ) {
       return "is-done";
     }
 
-    if (status === "Uploaded") {
+    if (status === "Uploaded" || status === "Partial") {
       return "is-uploaded";
     }
 
@@ -1766,8 +1859,12 @@ export default function PaymentClosing({
         <div className="payment-progress-caption">
           <span>
             {allRequiredCompleted
-              ? "Payment records and e-BRC requirements completed."
-              : "Record received payments and confirm the corresponding e-BRC documents."}
+              ? "Full payment received and e-BRC requirements completed."
+              : `Received ${expectedCurrency} ${totalPaidAmount.toFixed(2)} of ${expectedCurrency} ${expectedOrderTotal.toFixed(2)}${
+                  remainingAmount > 0.01
+                    ? ` — remaining ${expectedCurrency} ${remainingAmount.toFixed(2)}`
+                    : ""
+                }`}
           </span>
 
           <span>{requiredCount} required</span>
@@ -1821,7 +1918,7 @@ export default function PaymentClosing({
                   </small>
                 </div>
 
-                {["Generated", "Confirmed", "Recorded"].includes(
+                {["Generated", "Confirmed", "Recorded", "Received in Full"].includes(
                   tab.status
                 ) && (
                   <CheckCircle2
@@ -1905,8 +2002,10 @@ export default function PaymentClosing({
 
             <p>
               {allRequiredCompleted
-                ? "Every recorded payment has a confirmed e-BRC."
-                : "Record payments and confirm one e-BRC for each payment. Previous stages must also be complete."}
+                ? "Full payment is recorded and every payment has a confirmed e-BRC."
+                : !fullPaymentReceived
+                  ? `Waiting for full payment (${expectedCurrency} ${totalPaidAmount.toFixed(2)} / ${expectedCurrency} ${expectedOrderTotal.toFixed(2)}).`
+                  : "Confirm one e-BRC for each payment. Previous stages must also be complete."}
             </p>
           </div>
         </div>

@@ -18,12 +18,23 @@ import {
 } from "lucide-react";
 
 import "./OrdersContracts.css";
+import {
+  CURRENCIES,
+  COUNTRIES,
+  PORTS,
+  INCOTERMS,
+  withCurrentOption,
+  todayISO,
+  getCreditDays,
+  isLetterOfCredit as hasLetterOfCredit,
+  isAdvancePayment,
+  hasAnyPaymentRecorded,
+  requiresCreditDays as requiresCreditPeriod
+} from "./exportConstants";
 
 // ==========================================
 // CONSTANTS
 // ==========================================
-
-const CURRENCIES = ["USD", "INR", "EUR", "GBP"];
 
 const PAYMENT_OPTIONS = [
   "Advance",
@@ -34,56 +45,6 @@ const PAYMENT_OPTIONS = [
   "Open Account / Credit",
   "After Shipment (No LC)"
 ];
-
-const COUNTRIES = [
-  "United States",
-  "United Kingdom",
-  "United Arab Emirates",
-  "Vietnam",
-  "Singapore",
-  "Germany",
-  "France",
-  "Japan",
-  "Australia",
-  "India"
-];
-
-const PORTS = [
-  "Nhava Sheva",
-  "Mumbai",
-  "Chennai",
-  "Kolkata",
-  "Mundra",
-  "Visakhapatnam",
-  "Cochin",
-  "Tuticorin",
-  "Jebel Ali",
-  "Singapore",
-  "Hamburg",
-  "Rotterdam",
-  "Los Angeles",
-  "New York"
-];
-
-const INCOTERMS = [
-  "EXW - Ex Works",
-  "FCA - Free Carrier",
-  "CPT - Carriage Paid To",
-  "CIP - Carriage and Insurance Paid To",
-  "DAP - Delivered at Place",
-  "DPU - Delivered at Place Unloaded",
-  "DDP - Delivered Duty Paid",
-  "FAS - Free Alongside Ship",
-  "FOB - Free on Board",
-  "CFR - Cost and Freight",
-  "CIF - Cost, Insurance and Freight"
-];
-
-const requiresCreditPeriod = terms =>
-  ["D/A", "Open Account / Credit"].includes(terms);
-
-const hasLetterOfCredit = terms =>
-  ["LC", "Letter of Credit", "Advance + LC"].includes(terms);
 
 // ==========================================
 // EXPORTER FIELDS
@@ -129,11 +90,12 @@ const exporterFields = [
 const documentForms = [
   {
     id: "E05",
-    name: "Quotation",
+    name: "Quotation (Optional)",
     icon: FileText,
     kind: "created",
+    optional: true,
     description:
-      "Create a price quotation for the importer.",
+      "Optional price quotation sent to the importer before a Purchase Order is issued.",
 
     fields: [
       {
@@ -353,6 +315,12 @@ const documentForms = [
         type: "date",
         required: true
       },
+      {
+        name: "validityDate",
+        label: "Valid Until",
+        type: "date",
+        required: true
+      },
       ...exporterFields,
       {
         name: "buyerName",
@@ -452,18 +420,21 @@ const documentForms = [
       },
       {
         name: "portOfLoading",
-        label: "Port of Loading"
+        label: "Port of Loading",
+        type: "select",
+        options: PORTS
       }
     ]
   },
 
   {
     id: "E08",
-    name: "Export Sales Contract",
+    name: "Export Sales Contract (Optional)",
     icon: FileCheck,
     kind: "created",
+    optional: true,
     description:
-      "Create the agreement containing the commercial terms agreed by exporter and importer.",
+      "Optional agreement containing the commercial terms agreed by exporter and importer.",
 
     fields: [
       {
@@ -652,11 +623,15 @@ const documentForms = [
       },
       {
         name: "portOfLoading",
-        label: "Port of Loading"
+        label: "Port of Loading",
+        type: "select",
+        options: PORTS
       },
       {
         name: "portOfDestination",
-        label: "Port of Destination"
+        label: "Port of Destination",
+        type: "select",
+        options: PORTS
       },
       {
         name: "documentaryRequirements",
@@ -672,8 +647,7 @@ const documentForms = [
 // HELPERS
 // ==========================================
 
-const today = () =>
-  new Date().toISOString().slice(0, 10);
+const today = todayISO;
 
 const makeDocumentNumber = (prefix, shipmentId) => {
   const suffix = String(shipmentId || "SHIPMENT")
@@ -806,8 +780,7 @@ const getInitialData = (
       shipment?.country ||
       "",
 
-    creditPeriodDays:
-      shipment?.creditPeriodDays || ""
+    creditPeriodDays: getCreditDays(shipment)
   };
 
   // E05 - QUOTATION
@@ -944,6 +917,8 @@ const getInitialData = (
         makeDocumentNumber("PI", shipment?.id),
 
       invoiceDate: today(),
+
+      validityDate: quotation.validityDate || "",
 
       buyerName:
         source.buyerName ||
@@ -1201,7 +1176,11 @@ function OrdersContracts({
   // COMPLETION COUNT
   // ==========================================
 
-  const completedCount = availableForms.filter(form => {
+  const requiredForms = availableForms.filter(
+    form => !form.optional
+  );
+
+  const completedCount = requiredForms.filter(form => {
     const status = documents?.[form.id]?.status;
 
     if (form.kind === "created") {
@@ -1210,6 +1189,95 @@ function OrdersContracts({
 
     return status === "Confirmed";
   }).length;
+
+  const getOrderReferenceValue = () => {
+    const po = documents?.E06?.data || {};
+    const pi = documents?.E07?.data || {};
+    return Number(
+      po.totalAmount ||
+      pi.invoiceTotal ||
+      shipment?.value ||
+      0
+    );
+  };
+
+  const getOrderReferenceCurrency = () => {
+    const po = documents?.E06?.data || {};
+    const pi = documents?.E07?.data || {};
+    return (
+      po.currency ||
+      pi.currency ||
+      shipment?.currency ||
+      "USD"
+    );
+  };
+
+  const getLCWarnings = data => {
+    const warnings = [];
+    const expectedValue = getOrderReferenceValue();
+    const expectedCurrency = getOrderReferenceCurrency();
+
+    if (data.lcDate && data.lcDate > today()) {
+      warnings.push("LC issue date cannot be in the future.");
+    }
+    if (
+      data.expiryDate &&
+      data.shipmentDate &&
+      data.expiryDate < data.shipmentDate
+    ) {
+      warnings.push(
+        "LC expiry date is earlier than the latest shipment date."
+      );
+    }
+    if (
+      data.lcDate &&
+      data.shipmentDate &&
+      data.shipmentDate < data.lcDate
+    ) {
+      warnings.push(
+        "Latest shipment date is earlier than the LC issue date."
+      );
+    }
+    if (
+      data.lcDate &&
+      data.expiryDate &&
+      data.expiryDate < data.lcDate
+    ) {
+      warnings.push(
+        "LC expiry date is earlier than the LC issue date."
+      );
+    }
+    if (
+      data.currency &&
+      expectedCurrency &&
+      data.currency !== expectedCurrency
+    ) {
+      warnings.push(
+        `LC currency (${data.currency}) does not match order currency (${expectedCurrency}).`
+      );
+    }
+    if (
+      data.lcAmount !== "" &&
+      data.lcAmount !== undefined &&
+      expectedValue > 0 &&
+      Number(data.lcAmount || 0) < expectedValue
+    ) {
+      warnings.push(
+        `LC amount (${data.currency || expectedCurrency} ${data.lcAmount}) is lower than the order value (${expectedCurrency} ${expectedValue}).`
+      );
+    }
+    return warnings;
+  };
+
+  const lcWarnings =
+    currentForm?.id === "E09" ? getLCWarnings(formData) : [];
+
+  const needsAdvanceNotice =
+    isAdvancePayment(shipment) && !hasAnyPaymentRecorded(shipment);
+
+  const lcRequiredNotConfirmed =
+    hasLetterOfCredit(shipment) &&
+    documents?.E09?.status !== "Confirmed";
 
   // ==========================================
   // TAB CHANGE
@@ -1393,6 +1461,18 @@ function OrdersContracts({
 
     if (
       currentForm.id === "E07" &&
+      formData.validityDate &&
+      formData.invoiceDate &&
+      formData.validityDate < formData.invoiceDate
+    ) {
+      setNotice(
+        "Proforma Invoice validity date cannot be earlier than invoice date."
+      );
+      return;
+    }
+
+    if (
+      currentForm.id === "E07" &&
       Number(formData.invoiceTotal) <= 0
     ) {
       setNotice("Invoice total must be greater than zero.");
@@ -1519,6 +1599,11 @@ function OrdersContracts({
     if (!validateFields()) return;
 
     if (currentForm.id === "E06") {
+      if (formData.poDate && formData.poDate > today()) {
+        setNotice("Purchase Order Date cannot be in the future.");
+        return;
+      }
+
       if (
         formData.poDate &&
         formData.shipByDate &&
@@ -1541,34 +1626,9 @@ function OrdersContracts({
     }
 
     if (currentForm.id === "E09") {
-      const expiry = formData.expiryDate;
-      const lastShipment = formData.shipmentDate;
-
-      if (
-        expiry &&
-        lastShipment &&
-        expiry < lastShipment
-      ) {
-        setNotice(
-          "LC expiry date cannot be earlier than the latest shipment date."
-        );
-        return;
-      }
-
-      if (formData.currency !== shipment?.currency) {
-        setNotice(
-          "LC currency must match the export order currency."
-        );
-        return;
-      }
-
-      const lcAmount = Number(formData.lcAmount || 0);
-      const orderValue = Number(shipment?.value || 0);
-
-      if (lcAmount < orderValue) {
-        setNotice(
-          "LC amount cannot be lower than the export order value."
-        );
+      const warnings = getLCWarnings(formData);
+      if (warnings.length) {
+        setNotice(warnings[0]);
         return;
       }
     }
@@ -1661,14 +1721,26 @@ function OrdersContracts({
 
         <div>
           <strong>
-            {completedCount} / {availableForms.length}
-            {" "}Documents Completed
+            {completedCount} / {requiredForms.length}
+            {" "}Required Documents Completed
           </strong>
 
           <p>
             Shipment: {shipment.buyer} ·{" "}
             {shipment.product} · {shipment.transport}
           </p>
+
+          {needsAdvanceNotice && (
+            <p style={{ color: "#b45309", marginTop: 4 }}>
+              <strong>Next Action:</strong> Ask the buyer for the advance payment and record it in Payment &amp; Closing.
+            </p>
+          )}
+
+          {lcRequiredNotConfirmed && (
+            <p style={{ color: "#b45309", marginTop: 4 }}>
+              <strong>LC Hold:</strong> Receive, review and confirm the Letter of Credit (E09) before dispatching goods.
+            </p>
+          )}
         </div>
       </div>
 
@@ -1856,7 +1928,10 @@ function OrdersContracts({
                         Select {field.label}
                       </option>
 
-                      {field.options.map(option => (
+                      {withCurrentOption(
+                        field.options,
+                        formData[field.name]
+                      ).map(option => (
                         <option key={option} value={option}>
                           {option}
                         </option>
@@ -1904,6 +1979,28 @@ function OrdersContracts({
                 </div>
               ))}
           </div>
+
+          {lcWarnings.length > 0 && (
+            <div
+              className="order-form-summary"
+              style={{
+                marginTop: 16,
+                borderColor: "#f59e0b",
+                background: "#fffbeb"
+              }}
+            >
+              <div>
+                <strong style={{ color: "#b45309" }}>
+                  Letter of Credit discrepancies detected
+                </strong>
+                <ul style={{ margin: "6px 0 0 18px", color: "#92400e", fontSize: 13 }}>
+                  {lcWarnings.map(warning => (
+                    <li key={warning}>{warning}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
 
           <div className="order-form-footer">
             <span className="order-save-message" role="status">
@@ -1975,7 +2072,21 @@ function OrdersContracts({
 
         <button
           className="order-navigation-btn primary"
-          onClick={onNext}
+          onClick={() => {
+            if (documents?.E06?.status !== "Confirmed") {
+              setNotice(
+                "Confirm the buyer's Purchase Order (E06) before moving to Pre-Shipment."
+              );
+              return;
+            }
+            if (lcRequiredNotConfirmed) {
+              setNotice(
+                "Receive, review and confirm the Letter of Credit (E09) before moving to Pre-Shipment."
+              );
+              return;
+            }
+            onNext?.();
+          }}
           type="button"
         >
           Next: Pre-Shipment

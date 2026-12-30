@@ -1,209 +1,160 @@
-
-import React, { useEffect, useState } from "react";
+import React from "react";
 import {
   ArrowLeft,
-  FileText,
-  Save,
-  CheckCircle2,
-  Receipt,
+  ArrowRight,
+  Building2,
+  ClipboardList,
   Package,
-  Ship,
   ShieldCheck,
-  ClipboardCheck,
-  Globe,
+  Ship,
+  CircleDollarSign,
+  CheckCircle2,
+  Clock,
+  FileText,
+  AlertCircle
 } from "lucide-react";
 import "./ShipmentDetails.css";
+import {
+  getDocumentData,
+  getCreditDays,
+  isLetterOfCredit,
+  isBillOfExchangeRequired,
+  isBrokerAuthorisationSaved,
+  isDestinationDelivery,
+  isSeaTransport
+} from "./exportConstants";
 
-const documents = [
-  {
-    id: "E10",
-    title: "Commercial Invoice",
-    icon: Receipt,
-    fields: [
-      ["invoiceNumber", "Invoice Number", "text"],
-      ["invoiceDate", "Invoice Date", "date"],
-      ["buyerName", "Buyer / Importer Name", "text"],
-      ["buyerAddress", "Buyer Address", "textarea"],
-      ["product", "Product Description", "text"],
-      ["quantity", "Quantity", "number"],
-      ["unitPrice", "Unit Price", "number"],
-      ["totalAmount", "Total Invoice Value", "number"],
-      ["currency", "Currency", "select", ["USD", "INR", "EUR", "GBP"]],
-      ["paymentTerms", "Payment Terms", "text"],
-    ],
-  },
-  {
-    id: "E11",
-    title: "Packing List",
-    icon: Package,
-    fields: [
-      ["packingListNumber", "Packing List Number", "text"],
-      ["packingDate", "Packing Date", "date"],
-      ["product", "Product Name", "text"],
-      ["numberOfPackages", "Number of Packages", "number"],
-      ["packageType", "Package Type", "text"],
-      ["netWeight", "Net Weight (kg)", "number"],
-      ["grossWeight", "Gross Weight (kg)", "number"],
-      ["dimensions", "Package Dimensions", "text"],
-      ["marks", "Shipping Marks", "textarea"],
-    ],
-  },
-  {
-    id: "E12",
-    title: "Booking Confirmation",
-    icon: Ship,
-    fields: [
-      ["bookingNumber", "Booking Reference Number", "text"],
-      ["bookingDate", "Booking Date", "date"],
-      ["shippingCompany", "Shipping Company / Freight Forwarder", "text"],
-      ["vesselName", "Vessel / Flight Name", "text"],
-      ["portOfLoading", "Port of Loading", "text"],
-      ["portOfDischarge", "Port of Discharge", "text"],
-      ["departureDate", "Expected Departure Date", "date"],
-      ["arrivalDate", "Expected Arrival Date", "date"],
-    ],
-  },
-  {
-    id: "E13",
-    title: "Pre-shipment Inspection Certificate",
-    icon: ClipboardCheck,
-    fields: [
-      ["inspectionNumber", "Inspection Certificate Number", "text"],
-      ["inspectionAgency", "Inspection Agency", "text"],
-      ["inspectionDate", "Inspection Date", "date"],
-      ["inspectionLocation", "Inspection Location", "text"],
-      ["productInspected", "Product Inspected", "text"],
-      ["inspectionResult", "Inspection Result", "select", ["Passed", "Failed", "Pending"]],
-      ["remarks", "Inspection Remarks", "textarea"],
-    ],
-  },
-  {
-    id: "E14",
-    title: "Marine Cargo Insurance Certificate",
-    icon: ShieldCheck,
-    fields: [
-      ["policyNumber", "Insurance Policy Number", "text"],
-      ["insuranceCompany", "Insurance Provider", "text"],
-      ["policyDate", "Policy Issue Date", "date"],
-      ["insuredName", "Insured Party", "text"],
-      ["insuredValue", "Insured Amount", "number"],
-      ["currency", "Currency", "select", ["USD", "INR", "EUR", "GBP"]],
-      ["coverageType", "Coverage Type", "text"],
-      ["voyageDetails", "Voyage Details", "textarea"],
-    ],
-  },
-  {
-    id: "E15",
-    title: "Certificate of Origin",
-    icon: Globe,
-    fields: [
-      ["certificateNumber", "Certificate Number", "text"],
-      ["issueDate", "Issue Date", "date"],
-      ["issuingAuthority", "Issuing Authority", "text"],
-      ["countryOfOrigin", "Country of Origin", "text"],
-      ["exporterName", "Exporter Name", "text"],
-      ["buyerName", "Buyer / Importer Name", "text"],
-      ["productDescription", "Product Description", "textarea"],
-      ["hsCode", "HS Code", "text"],
-    ],
-  },
+const DOC_META = [
+  { id: "E05", name: "Quotation (Optional)", stage: "order", numberKey: "quotationNumber", dateKey: "quotationDate", valueKey: "totalAmount" },
+  { id: "E06", name: "Purchase Order", stage: "order", numberKey: "poNumber", dateKey: "poDate", valueKey: "totalAmount" },
+  { id: "E07", name: "Proforma Invoice", stage: "order", numberKey: "invoiceNumber", dateKey: "invoiceDate", valueKey: "invoiceTotal" },
+  { id: "E08", name: "Export Sales Contract (Optional)", stage: "order", numberKey: "contractNumber", dateKey: "contractDate", valueKey: "totalAmount" },
+  { id: "E09", name: "Letter of Credit", stage: "order", numberKey: "lcNumber", dateKey: "lcDate", valueKey: "lcAmount" },
+  { id: "E10", name: "Commercial Invoice", stage: "preshipment", numberKey: "invoiceNumber", dateKey: "invoiceDate", valueKey: "invoiceTotal" },
+  { id: "E11", name: "Packing List", stage: "preshipment", numberKey: "packingListNumber", dateKey: "packingDate", valueKey: "" },
+  { id: "E12", name: "Booking Confirmation", stage: "preshipment", numberKey: "bookingNumber", dateKey: "departureDate", valueKey: "" },
+  { id: "E13", name: "Pre-shipment Inspection Certificate", stage: "preshipment", numberKey: "inspectionNumber", dateKey: "inspectionDate", valueKey: "" },
+  { id: "E14", name: "Marine Cargo Insurance Certificate", stage: "preshipment", numberKey: "policyNumber", dateKey: "policyDate", valueKey: "insuredValue" },
+  { id: "E15", name: "Certificate of Origin", stage: "preshipment", numberKey: "certificateNumber", dateKey: "issueDate", valueKey: "" },
+  { id: "E16", name: "CHA Authorisation Letter", stage: "customs", numberKey: "letterNumber", dateKey: "letterDate", valueKey: "" },
+  { id: "E17C", name: "Shipping Bill Checklist", stage: "customs", numberKey: "invoiceNumber", dateKey: "invoiceDate", valueKey: "invoiceValue" },
+  { id: "E17", name: "Shipping Bill", stage: "customs", numberKey: "shippingBillNumber", dateKey: "shippingBillDate", valueKey: "invoiceValue" },
+  { id: "E18", name: "Air Waybill (AWB)", stage: "transport", numberKey: "awbNumber", dateKey: "awbDate", valueKey: "" },
+  { id: "E19", name: "Ocean Bill of Lading", stage: "transport", numberKey: "blNumber", dateKey: "blDate", valueKey: "" },
+  { id: "E20", name: "Bill of Exchange", stage: "payment", numberKey: "billNumber", dateKey: "billDate", valueKey: "billAmount" },
+  { id: "E21", name: "e-BRC (Payment Realisation)", stage: "payment", numberKey: "ebrcNumber", dateKey: "realisationDate", valueKey: "realisedAmount" }
 ];
 
-function PreShipment({ onBack, onPrevious, onNext }) {
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [formData, setFormData] = useState({});
-  const [savedDocuments, setSavedDocuments] = useState([]);
-  const [showSuccess, setShowSuccess] = useState(false);
+const WORKFLOW_STAGES = [
+  { id: "setup", name: "Company Setup", icon: Building2 },
+  { id: "order", name: "Orders & Contracts", icon: ClipboardList },
+  { id: "preshipment", name: "Pre-Shipment", icon: Package },
+  { id: "customs", name: "Customs Clearance", icon: ShieldCheck },
+  { id: "transport", name: "Transportation", icon: Ship },
+  { id: "payment", name: "Payment & Closing", icon: CircleDollarSign }
+];
 
-  const activeDocument = documents[activeIndex];
-  const ActiveIcon = activeDocument.icon;
-
-  useEffect(() => {
-    const saved = JSON.parse(
-      localStorage.getItem("tradeflow_pre_shipment") || "{}"
+function ShipmentDetails({
+  shipment,
+  onBack,
+  onOpenStage,
+  nextAction,
+  paymentSummary
+}) {
+  if (!shipment) {
+    return (
+      <div className="pre-shipment-page">
+        <div className="pre-form-card">
+          <button className="pre-back-btn" onClick={onBack}>
+            <ArrowLeft size={16} /> Back to Export
+          </button>
+          <h2>No shipment selected</h2>
+          <p>Return to the Export overview and select a shipment.</p>
+        </div>
+      </div>
     );
-    setFormData(saved);
-    setSavedDocuments(Object.keys(saved).filter(
-      (id) => Object.values(saved[id] || {}).some((value) => value !== "")
-    ));
-  }, []);
+  }
 
-  const handleChange = (field, value) => {
-    setFormData((previous) => ({
-      ...previous,
-      [activeDocument.id]: {
-        ...(previous[activeDocument.id] || {}),
-        [field]: value,
-      },
-    }));
-    setShowSuccess(false);
+  const docs = shipment.documents || {};
+  const isSea = isSeaTransport(shipment);
+  const needsLC = isLetterOfCredit(shipment);
+  const needsBill = isBillOfExchangeRequired(shipment);
+  const creditDays = getCreditDays(shipment);
+  const brokerSaved = isBrokerAuthorisationSaved();
+  const destDelivery = isDestinationDelivery(shipment);
+
+  const visibleDocs = DOC_META.filter((doc) => {
+    if (doc.id === "E09" && !needsLC) return false;
+    if (doc.id === "E13" && !shipment.inspection) return false;
+    if (doc.id === "E14" && !(shipment.insurance && shipment.insuranceByExporter)) return false;
+    if (doc.id === "E18" && isSea) return false;
+    if (doc.id === "E19" && !isSea) return false;
+    if (doc.id === "E20" && !needsBill) return false;
+    return true;
+  });
+
+  const getDocStatus = (docId) => {
+    if (docId === "E16" && !docs.E16?.status && brokerSaved) {
+      return "Reused (Broker Record)";
+    }
+    return docs[docId]?.status || "Not Started";
   };
 
-  const handleSave = () => {
-    localStorage.setItem(
-      "tradeflow_pre_shipment",
-      JSON.stringify(formData)
-    );
-
-    setSavedDocuments((previous) =>
-      previous.includes(activeDocument.id)
-        ? previous
-        : [...previous, activeDocument.id]
-    );
-
-    setShowSuccess(true);
-  };
-
-  const currentValues = formData[activeDocument.id] || {};
+  const currency = paymentSummary?.currency || shipment.currency || "USD";
+  const expected = Number(paymentSummary?.expected || shipment.value || 0);
+  const paid = Number(paymentSummary?.paid || 0);
 
   return (
     <div className="pre-shipment-page">
       <div className="pre-shipment-header">
         <div>
           <button className="pre-back-btn" onClick={onBack}>
-            <ArrowLeft size={16} /> Back
+            <ArrowLeft size={16} /> Back to Export
           </button>
-          <span className="pre-eyebrow">EXPORT MANAGEMENT / STEP 03</span>
-          <h1>Pre-Shipment Documents</h1>
-          <p>Enter and manage the documents required before shipment.</p>
+          <span className="pre-eyebrow">EXPORT SHIPMENT / DETAILS</span>
+          <h1>{shipment.id} — {shipment.buyer}</h1>
+          <p>
+            {shipment.product} · {shipment.quantity} · {shipment.country}
+            {shipment.destinationPort ? ` (${shipment.destinationPort})` : ""}
+          </p>
         </div>
 
         <div className="pre-progress-info">
-          <strong>{savedDocuments.length} / 6</strong>
-          <span>Documents completed</span>
+          <strong>{shipment.status || "Pending Documents"}</strong>
+          <span>Ship-by: {shipment.shipByDate || shipment.date || "Not set"}</span>
         </div>
       </div>
 
-      <div className="pre-progress-track">
-        <div
-          className="pre-progress-fill"
-          style={{ width: `${(savedDocuments.length / 6) * 100}%` }}
-        />
-      </div>
+      {nextAction && (
+        <div className="pre-success-message" style={{ marginBottom: 20 }}>
+          {paymentSummary?.fullPaid && shipment.status === "Completed" ? (
+            <CheckCircle2 size={17} />
+          ) : (
+            <AlertCircle size={17} />
+          )}
+          <span><strong>Next Action:</strong> {nextAction}</span>
+        </div>
+      )}
 
       <div className="pre-layout">
         <aside className="pre-sidebar">
-          <h3>DOCUMENT CHECKLIST</h3>
+          <h3>WORKFLOW STAGES</h3>
 
-          {documents.map((doc, index) => {
-            const Icon = doc.icon;
-            const isSaved = savedDocuments.includes(doc.id);
-
+          {WORKFLOW_STAGES.map((stage) => {
+            const Icon = stage.icon;
             return (
               <button
-                key={doc.id}
-                className={`pre-document-tab ${activeIndex === index ? "active" : ""}`}
-                onClick={() => {
-                  setActiveIndex(index);
-                  setShowSuccess(false);
-                }}
+                key={stage.id}
+                type="button"
+                className="pre-document-tab"
+                onClick={() => onOpenStage?.(stage.id)}
               >
                 <span className="pre-tab-icon"><Icon size={18} /></span>
                 <span className="pre-tab-text">
-                  <small>{doc.id}</small>
-                  <strong>{doc.title}</strong>
+                  <strong>{stage.name}</strong>
+                  <small>Open stage</small>
                 </span>
-                {isSaved && <CheckCircle2 size={17} className="pre-check" />}
+                <ArrowRight size={15} />
               </button>
             );
           })}
@@ -211,83 +162,122 @@ function PreShipment({ onBack, onPrevious, onNext }) {
 
         <main className="pre-form-card">
           <div className="pre-form-heading">
-            <div className="pre-main-icon"><ActiveIcon size={22} /></div>
+            <div className="pre-main-icon"><FileText size={22} /></div>
             <div>
-              <span>{activeDocument.id}</span>
-              <h2>{activeDocument.title}</h2>
-              <p>Fill in the details below and save this document.</p>
+              <span>SHIPMENT SUMMARY</span>
+              <h2>Order & Payment Overview</h2>
+              <p>
+                {destDelivery
+                  ? "Destination delivery Incoterm (DAP/DPU/DDP): destination steps apply."
+                  : "Shipment does not use DAP/DPU/DDP: buyer-end destination steps are not required."}
+              </p>
             </div>
           </div>
 
           <div className="pre-fields-grid">
-            {activeDocument.fields.map(([name, label, type, options]) => (
-              <div
-                className={`pre-field ${type === "textarea" ? "full-width" : ""}`}
-                key={name}
-              >
-                <label>{label}</label>
-
-                {type === "textarea" ? (
-                  <textarea
-                    value={currentValues[name] || ""}
-                    onChange={(e) => handleChange(name, e.target.value)}
-                    placeholder={`Enter ${label.toLowerCase()}`}
-                  />
-                ) : type === "select" ? (
-                  <select
-                    value={currentValues[name] || ""}
-                    onChange={(e) => handleChange(name, e.target.value)}
-                  >
-                    <option value="">Select {label}</option>
-                    {options.map((option) => (
-                      <option key={option} value={option}>{option}</option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    type={type}
-                    min={type === "number" ? "0" : undefined}
-                    value={currentValues[name] || ""}
-                    onChange={(e) => handleChange(name, e.target.value)}
-                    placeholder={type === "number" ? "Enter value" : `Enter ${label.toLowerCase()}`}
-                  />
-                )}
-              </div>
-            ))}
+            <div className="pre-field">
+              <label>Buyer / Contact</label>
+              <input readOnly value={`${shipment.buyer || "—"} (${shipment.buyerContact || "—"})`} />
+            </div>
+            <div className="pre-field">
+              <label>Destination</label>
+              <input readOnly value={`${shipment.country || "—"} · ${shipment.destinationPort || "—"}`} />
+            </div>
+            <div className="pre-field">
+              <label>Order Value</label>
+              <input readOnly value={`${currency} ${expected.toLocaleString("en-IN")}`} />
+            </div>
+            <div className="pre-field">
+              <label>Payment Terms</label>
+              <input
+                readOnly
+                value={`${shipment.payment || "—"}${creditDays ? ` (${creditDays} days)` : ""}`}
+              />
+            </div>
+            <div className="pre-field">
+              <label>Transport Mode</label>
+              <input readOnly value={shipment.transport || "Sea"} />
+            </div>
+            <div className="pre-field">
+              <label>Payment Recorded</label>
+              <input readOnly value={`${currency} ${paid.toLocaleString("en-IN")} / ${currency} ${expected.toLocaleString("en-IN")}`} />
+            </div>
           </div>
 
-          {showSuccess && (
-            <div className="pre-success-message">
-              <CheckCircle2 size={17} />
-              {activeDocument.title} details saved successfully.
+          <div className="pre-form-heading" style={{ marginTop: 28 }}>
+            <div className="pre-main-icon"><ClipboardList size={22} /></div>
+            <div>
+              <span>DOCUMENT REGISTER</span>
+              <h2>Export Documents ({visibleDocs.length})</h2>
+              <p>Actual document numbers, dates, values and statuses for this shipment.</p>
             </div>
-          )}
+          </div>
 
-          <div className="pre-form-actions">
-            <span>
-              {savedDocuments.includes(activeDocument.id)
-                ? "Saved"
-                : "Not saved yet"}
-            </span>
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+              <thead>
+                <tr style={{ textAlign: "left", borderBottom: "1px solid #e2e8f0" }}>
+                  <th style={{ padding: "10px 8px" }}>Code</th>
+                  <th style={{ padding: "10px 8px" }}>Document</th>
+                  <th style={{ padding: "10px 8px" }}>Number</th>
+                  <th style={{ padding: "10px 8px" }}>Date</th>
+                  <th style={{ padding: "10px 8px" }}>Value</th>
+                  <th style={{ padding: "10px 8px" }}>Status</th>
+                  <th style={{ padding: "10px 8px" }}></th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleDocs.map((doc) => {
+                  const record = docs[doc.id] || {};
+                  const data = getDocumentData(record);
+                  const status = getDocStatus(doc.id);
+                  const docNo = doc.numberKey ? data[doc.numberKey] : "";
+                  const docDate = doc.dateKey ? data[doc.dateKey] : "";
+                  const ebrcRecords = doc.id === "E21" ? data.records || [] : [];
+                  const ebrcCount = Array.isArray(ebrcRecords) ? ebrcRecords.length : 0;
+                  const displayNo =
+                    doc.id === "E21" && ebrcCount > 0
+                      ? `${ebrcCount} e-BRC record(s)`
+                      : docNo || "—";
+                  const docVal =
+                    doc.valueKey && data[doc.valueKey]
+                      ? `${data.currency || currency} ${data[doc.valueKey]}`
+                      : "—";
+                  const isDone = ["Generated", "Confirmed", "Reused (Broker Record)"].includes(status);
 
-            <button className="pre-save-btn" onClick={handleSave}>
-              <Save size={16} /> Save Details
-            </button>
+                  return (
+                    <tr key={doc.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                      <td style={{ padding: "10px 8px" }}><strong>{doc.id}</strong></td>
+                      <td style={{ padding: "10px 8px" }}>{doc.name}</td>
+                      <td style={{ padding: "10px 8px" }}>{displayNo}</td>
+                      <td style={{ padding: "10px 8px" }}>{docDate || "—"}</td>
+                      <td style={{ padding: "10px 8px" }}>{docVal}</td>
+                      <td style={{ padding: "10px 8px" }}>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                          {isDone ? <CheckCircle2 size={14} /> : <Clock size={14} />}
+                          {status}
+                        </span>
+                      </td>
+                      <td style={{ padding: "10px 8px", textAlign: "right" }}>
+                        <button
+                          type="button"
+                          className="pre-back-btn"
+                          style={{ marginBottom: 0 }}
+                          onClick={() => onOpenStage?.(doc.stage)}
+                        >
+                          Open
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         </main>
-      </div>
-
-      <div className="pre-footer">
-        <button className="pre-nav-btn secondary" onClick={onPrevious}>
-          <ArrowLeft size={16} /> Previous: Orders & Contracts
-        </button>
-
-        <button className="pre-nav-btn primary" onClick={onNext}>
-          Next: Customs Clearance <ArrowLeft size={16} className="pre-next-arrow" />
-        </button>
       </div>
     </div>
   );
 }
 
-export default PreShipment;
+export default ShipmentDetails;

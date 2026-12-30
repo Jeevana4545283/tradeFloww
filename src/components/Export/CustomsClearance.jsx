@@ -23,54 +23,23 @@ import {
 } from "lucide-react";
 
 import "./CustomsClearance.css";
+import {
+  BROKER_STORAGE_KEY,
+  COMPANY_STORAGE_KEY,
+  COUNTRIES,
+  PORTS,
+  CURRENCIES,
+  withCurrentOption,
+  todayISO,
+  parseNumericValue,
+  isLetterOfCredit,
+  isLCConfirmed,
+  isBrokerAuthorisationSaved
+} from "./exportConstants";
 
-const BROKER_STORAGE_KEY = "tradeflow_cha_details";
 const MAX_FILE_SIZE = 3 * 1024 * 1024;
 
-const COUNTRIES = [
-  "India",
-  "United States",
-  "United Kingdom",
-  "United Arab Emirates",
-  "Vietnam",
-  "Singapore",
-  "Malaysia",
-  "Thailand",
-  "Germany",
-  "France",
-  "Italy",
-  "Netherlands",
-  "Australia",
-  "Canada",
-  "Japan",
-  "China",
-  "Bangladesh",
-  "Sri Lanka",
-  "Nepal",
-  "South Africa",
-  "Other"
-];
-
-const PORTS = [
-  "Nhava Sheva / JNPT",
-  "Mumbai",
-  "Chennai",
-  "Kolkata",
-  "Mundra",
-  "Kandla",
-  "Cochin",
-  "Visakhapatnam",
-  "Tuticorin",
-  "Hyderabad Airport",
-  "Delhi Airport",
-  "Mumbai Airport",
-  "Chennai Airport",
-  "Other"
-];
-
-const CURRENCIES = ["USD", "EUR", "INR", "GBP", "AED", "SGD", "JPY"];
-
-const today = () => new Date().toISOString().slice(0, 10);
+const today = todayISO;
 
 const readJSON = (key, fallback = {}) => {
   try {
@@ -81,7 +50,7 @@ const readJSON = (key, fallback = {}) => {
 };
 
 const getCompanyDetails = () =>
-  readJSON("tradeflow_company_details", {});
+  readJSON(COMPANY_STORAGE_KEY, {});
 
 const getExporterData = () => {
   const company = getCompanyDetails();
@@ -249,6 +218,20 @@ const getInitialData = (docId, shipment) => {
   }
 
   if (docId === "E17") {
+    const packingLines = getPackingData(shipment).productLines || [];
+    const totalPackages = packingLines.reduce(
+      (sum, line) => sum + parseNumericValue(line.packageCount),
+      0
+    );
+    const totalNetWeight = packingLines.reduce(
+      (sum, line) => sum + parseNumericValue(line.netWeight),
+      0
+    );
+    const totalGrossWeight = packingLines.reduce(
+      (sum, line) => sum + parseNumericValue(line.grossWeight),
+      0
+    );
+
     return {
       ...exporter,
       buyerName: getBuyerName(shipment),
@@ -261,6 +244,12 @@ const getInitialData = (docId, shipment) => {
         shipment?.totalAmount ||
         "",
       currency: invoice.currency || shipment?.currency || "USD",
+      exchangeRate: "",
+      fobValueINR: "",
+      numberOfPackages: totalPackages > 0 ? String(totalPackages) : "",
+      netWeight: totalNetWeight > 0 ? String(totalNetWeight) : "",
+      grossWeight: totalGrossWeight > 0 ? String(totalGrossWeight) : "",
+      chaName: broker.chaName || "",
       shippingBillType: "Free Shipping Bill",
       leoStatus: "Pending",
       productLines: products,
@@ -296,6 +285,9 @@ export default function CustomsClearance({
   const currentRecord = shipment?.documents?.[activeDocument.id] || {};
   const currentStatus = currentRecord.status || "Not Started";
   const currentAttachment = attachments.E17 || null;
+  const lcBlocked = isLetterOfCredit(shipment) && !isLCConfirmed(shipment);
+  const brokerSaved = isBrokerAuthorisationSaved();
+  const checklistReady = shipment?.documents?.E17C?.status === "Generated";
 
   const invoice = getInvoiceData(shipment);
   const packing = getPackingData(shipment);
@@ -491,6 +483,17 @@ export default function CustomsClearance({
         showMessage(`Enter a valid FOB value for line ${i + 1}.`, "error");
         return false;
       }
+
+      for (const [key, label] of [
+        ["drawback", "Drawback amount"],
+        ["rodtep", "RoDTEP amount"],
+        ["igst", "IGST amount"]
+      ]) {
+        if (line[key] !== "" && line[key] !== undefined && Number(line[key]) < 0) {
+          showMessage(`${label} cannot be negative for line ${i + 1}.`, "error");
+          return false;
+        }
+      }
     }
 
     return true;
@@ -564,6 +567,30 @@ export default function CustomsClearance({
     }
 
     if (
+      currentForm.shippingBillDate &&
+      currentForm.shippingBillDate > today()
+    ) {
+      showMessage("Shipping Bill date cannot be in the future.", "error");
+      return false;
+    }
+
+    if (
+      currentForm.leoDate &&
+      currentForm.leoDate > today()
+    ) {
+      showMessage("LEO date cannot be in the future.", "error");
+      return false;
+    }
+
+    if (
+      currentForm.egmDate &&
+      currentForm.egmDate > today()
+    ) {
+      showMessage("EGM date cannot be in the future.", "error");
+      return false;
+    }
+
+    if (
       currentForm.leoDate &&
       currentForm.shippingBillDate &&
       currentForm.leoDate < currentForm.shippingBillDate
@@ -607,10 +634,14 @@ export default function CustomsClearance({
       generatedAt: new Date().toISOString()
     };
 
-    localStorage.setItem(
-      BROKER_STORAGE_KEY,
-      JSON.stringify(brokerData)
-    );
+    try {
+      localStorage.setItem(
+        BROKER_STORAGE_KEY,
+        JSON.stringify(brokerData)
+      );
+    } catch (error) {
+      console.error("Unable to save broker details:", error);
+    }
 
     const saved = saveRecord("E16", {
       status: "Generated",
@@ -634,6 +665,14 @@ export default function CustomsClearance({
 
   const handleGenerateChecklist = event => {
     event.preventDefault();
+
+    if (lcBlocked) {
+      showMessage(
+        "Receive, review and confirm the Letter of Credit (E09) before generating the Shipping Bill Checklist.",
+        "error"
+      );
+      return;
+    }
 
     if (!validateChecklist()) return;
 
@@ -659,14 +698,24 @@ export default function CustomsClearance({
   const handleUpload = event => {
     const file = event.target.files?.[0];
     if (!file) return;
-    if (shipment?.documents?.E17C?.status !== "Generated") {
-  showMessage(
-    "Complete the compliance review and generate the Shipping Bill Checklist before uploading the Shipping Bill.",
-    "error"
-  );
-  event.target.value = "";
-  return;
-}
+
+    if (lcBlocked) {
+      showMessage(
+        "Receive, review and confirm the Letter of Credit (E09) before uploading the Shipping Bill.",
+        "error"
+      );
+      event.target.value = "";
+      return;
+    }
+
+    if (!checklistReady) {
+      showMessage(
+        "Complete the compliance review and generate the Shipping Bill Checklist before uploading the Shipping Bill.",
+        "error"
+      );
+      event.target.value = "";
+      return;
+    }
 
     const allowedTypes = [
       "application/pdf",
@@ -720,6 +769,22 @@ export default function CustomsClearance({
   const handleSaveShippingBill = event => {
     event.preventDefault();
 
+    if (lcBlocked) {
+      showMessage(
+        "Receive, review and confirm the Letter of Credit (E09) before saving the Shipping Bill.",
+        "error"
+      );
+      return;
+    }
+
+    if (!checklistReady) {
+      showMessage(
+        "Complete the compliance review and generate the Shipping Bill Checklist (E17C) first.",
+        "error"
+      );
+      return;
+    }
+
     if (!attachments.E17?.dataUrl) {
       showMessage("Upload the actual Shipping Bill file first.", "error");
       return;
@@ -727,24 +792,52 @@ export default function CustomsClearance({
 
     if (!validateShippingBill()) return;
 
+    // Preserve Confirmed status if user is updating EGM details after LEO was already confirmed.
+    const nextStatus =
+      currentRecord.status === "Confirmed" &&
+      currentForm.leoStatus === "Granted"
+        ? "Confirmed"
+        : "Uploaded";
+
     const saved = saveRecord("E17", {
-      status: "Uploaded",
+      status: nextStatus,
       data: currentForm,
       fileName: attachments.E17.name,
       fileSize: attachments.E17.size,
       fileType: attachments.E17.type,
       fileDataUrl: attachments.E17.dataUrl,
-      uploadedAt: new Date().toISOString()
+      uploadedAt: currentRecord.uploadedAt || new Date().toISOString(),
+      ...(nextStatus === "Confirmed"
+        ? { confirmedAt: currentRecord.confirmedAt || new Date().toISOString() }
+        : {})
     });
 
     if (saved) {
       showMessage(
-        "Shipping Bill and its review details saved. Confirm only after verifying LEO."
+        nextStatus === "Confirmed"
+          ? "Shipping Bill and EGM details updated. Confirmed LEO status preserved."
+          : "Shipping Bill and its review details saved. Confirm only after verifying LEO."
       );
     }
   };
 
   const handleConfirmShippingBill = () => {
+    if (lcBlocked) {
+      showMessage(
+        "Receive, review and confirm the Letter of Credit (E09) before confirming the Shipping Bill.",
+        "error"
+      );
+      return;
+    }
+
+    if (!checklistReady) {
+      showMessage(
+        "Complete the compliance review and generate the Shipping Bill Checklist (E17C) first.",
+        "error"
+      );
+      return;
+    }
+
     if (!attachments.E17?.dataUrl) {
       showMessage("Upload the Shipping Bill before confirmation.", "error");
       return;
@@ -968,8 +1061,13 @@ export default function CustomsClearance({
   // STATUS / PROGRESS
   // ==========================================
 
-  const getStatus = id =>
-    shipment?.documents?.[id]?.status || "Not Started";
+  const getStatus = id => {
+    const raw = shipment?.documents?.[id]?.status;
+    if (id === "E16" && !raw && brokerSaved) {
+      return "Generated";
+    }
+    return raw || "Not Started";
+  };
 
   const completedCount = DOCUMENTS.filter(doc =>
     ["Generated", "Confirmed"].includes(getStatus(doc.id))
@@ -977,6 +1075,18 @@ export default function CustomsClearance({
 
   const totalFobValue = (currentForm.productLines || []).reduce(
     (sum, line) => sum + Number(line.fobValue || 0),
+    0
+  );
+  const totalDrawback = (currentForm.productLines || []).reduce(
+    (sum, line) => sum + Number(line.drawback || 0),
+    0
+  );
+  const totalRodtep = (currentForm.productLines || []).reduce(
+    (sum, line) => sum + Number(line.rodtep || 0),
+    0
+  );
+  const totalIgst = (currentForm.productLines || []).reduce(
+    (sum, line) => sum + Number(line.igst || 0),
     0
   );
 
@@ -1116,6 +1226,26 @@ export default function CustomsClearance({
             )}
           </div>
 
+          {lcBlocked && (
+            <div className="customs-message error" style={{ marginBottom: 14 }}>
+              <AlertCircle size={17} />
+              <span>
+                <strong>LC Hold:</strong> Receive, review and confirm the Letter of Credit (E09)
+                before generating the Shipping Bill Checklist or filing the Shipping Bill.
+              </span>
+            </div>
+          )}
+
+          {activeDocument.id === "E17" && !checklistReady && (
+            <div className="customs-message error" style={{ marginBottom: 14 }}>
+              <AlertCircle size={17} />
+              <span>
+                Complete the pre-filing compliance checks and generate the Shipping Bill Checklist (E17C)
+                before uploading or saving the Shipping Bill.
+              </span>
+            </div>
+          )}
+
           {activeDocument.id === "E16" && (
             <div className="customs-info-note">
               <Building2 size={17} />
@@ -1180,7 +1310,27 @@ export default function CustomsClearance({
                   : handleSaveShippingBill
             }
           >
-            {activeDocument.id === "E16" && (
+            {lcBlocked && (
+            <div className="customs-message error" style={{ marginBottom: 14 }}>
+              <AlertCircle size={17} />
+              <span>
+                <strong>LC Hold:</strong> Receive, review and confirm the Letter of Credit (E09)
+                before generating the Shipping Bill Checklist or filing the Shipping Bill.
+              </span>
+            </div>
+          )}
+
+          {activeDocument.id === "E17" && !checklistReady && (
+            <div className="customs-message error" style={{ marginBottom: 14 }}>
+              <AlertCircle size={17} />
+              <span>
+                Complete the pre-filing compliance checks and generate the Shipping Bill Checklist (E17C)
+                before uploading or saving the Shipping Bill.
+              </span>
+            </div>
+          )}
+
+          {activeDocument.id === "E16" && (
               <>
                 <div className="customs-section-heading">
                   <h4>Exporter Details</h4>
@@ -1229,7 +1379,7 @@ export default function CustomsClearance({
                       ) : type === "port" ? (
                         <select value={currentForm[name] || ""} onChange={event => updateField(name, event.target.value)}>
                           <option value="">Select customs port</option>
-                          {PORTS.map(port => <option key={port}>{port}</option>)}
+                          {withCurrentOption(PORTS, currentForm[name]).map(port => <option key={port}>{port}</option>)}
                         </select>
                       ) : (
                         <input type={type || "text"} value={currentForm[name] || ""} onChange={event => updateField(name, event.target.value)} />
@@ -1274,7 +1424,10 @@ export default function CustomsClearance({
                       {type === "country" || type === "port" || type === "currency" ? (
                         <select value={currentForm[name] || ""} onChange={event => updateField(name, event.target.value)}>
                           <option value="">Select {label}</option>
-                          {(type === "country" ? COUNTRIES : type === "port" ? PORTS : CURRENCIES).map(option => (
+                          {withCurrentOption(
+                            type === "country" ? COUNTRIES : type === "port" ? PORTS : CURRENCIES,
+                            currentForm[name]
+                          ).map(option => (
                             <option key={option}>{option}</option>
                           ))}
                         </select>
@@ -1320,6 +1473,8 @@ export default function CustomsClearance({
                     ["invoiceNumber", "Commercial Invoice Number"],
                     ["invoiceValue", "Invoice Value", "number"],
                     ["currency", "Currency", "currency"],
+                    ["exchangeRate", "Exchange Rate (INR)", "number"],
+                    ["fobValueINR", "Total FOB Value (INR)", "number"],
                     ["grossWeight", "Gross Weight"],
                     ["netWeight", "Net Weight"],
                     ["numberOfPackages", "Number of Packages", "number"],
@@ -1337,11 +1492,13 @@ export default function CustomsClearance({
                       ) : type === "port" || type === "country" || type === "currency" || type === "billType" || type === "leo" ? (
                         <select value={currentForm[name] || ""} onChange={event => updateField(name, event.target.value)}>
                           <option value="">Select {label}</option>
-                          {(type === "port" ? PORTS :
-                            type === "country" ? COUNTRIES :
-                            type === "currency" ? CURRENCIES :
-                            type === "billType" ? ["Free Shipping Bill", "Drawback Shipping Bill", "Export Promotion Shipping Bill", "Other"] :
-                            ["Pending", "Granted", "On Hold", "Rejected"]
+                          {withCurrentOption(
+                            type === "port" ? PORTS :
+                              type === "country" ? COUNTRIES :
+                              type === "currency" ? CURRENCIES :
+                              type === "billType" ? ["Free Shipping Bill", "Drawback Shipping Bill", "Export Promotion Shipping Bill", "Other"] :
+                              ["Pending", "Granted", "On Hold", "Rejected"],
+                            currentForm[name]
                           ).map(option => <option key={option}>{option}</option>)}
                         </select>
                       ) : (
@@ -1352,6 +1509,16 @@ export default function CustomsClearance({
                 </div>
 
                 {renderProductLines()}
+
+                <div className="customs-info-note">
+                  <FileText size={17} />
+                  <span>
+                    Totals — FOB: <strong>{currentForm.currency || "USD"} {totalFobValue.toFixed(2)}</strong> ·
+                    Drawback: <strong>{totalDrawback.toFixed(2)}</strong> ·
+                    RoDTEP: <strong>{totalRodtep.toFixed(2)}</strong> ·
+                    IGST: <strong>{totalIgst.toFixed(2)}</strong>
+                  </span>
+                </div>
 
                 <div className="customs-leo-note">
                   <AlertCircle size={17} />
