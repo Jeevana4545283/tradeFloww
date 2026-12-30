@@ -1,17 +1,26 @@
-
 import React, { useEffect, useState } from "react";
 import {
   ArrowLeft,
+  ArrowRight,
   Building2,
   UserRound,
   MapPin,
   FileText,
   Landmark,
+  ShieldCheck,
   Save,
-  CheckCircle2,
+  CheckCircle2
 } from "lucide-react";
 
 import "./CompanySetup.css";
+import {
+  COMPANY_STORAGE_KEY,
+  IMPORT_BROKER_STORAGE_KEY,
+  PORTS,
+  readStorageJSON,
+  writeStorageJSON,
+  withCurrentOption
+} from "./importConstants";
 
 const sections = [
   {
@@ -20,11 +29,23 @@ const sections = [
     icon: Building2,
     fields: [
       { name: "companyName", label: "Company / Legal Name", required: true },
-      { name: "businessType", label: "Business Type", type: "select", options: ["Private Limited", "Public Limited", "Partnership", "Proprietorship", "LLP", "Other"] },
+      {
+        name: "businessType",
+        label: "Business Type",
+        type: "select",
+        options: [
+          "Private Limited",
+          "Public Limited",
+          "Partnership",
+          "Proprietorship",
+          "LLP",
+          "Other"
+        ]
+      },
       { name: "incorporationDate", label: "Date of Incorporation", type: "date" },
       { name: "website", label: "Company Website" },
-      { name: "country", label: "Country", required: true },
-    ],
+      { name: "country", label: "Country", required: true }
+    ]
   },
   {
     id: "contact",
@@ -35,8 +56,8 @@ const sections = [
       { name: "designation", label: "Designation" },
       { name: "email", label: "Email Address", type: "email", required: true },
       { name: "phone", label: "Phone Number", type: "tel", required: true },
-      { name: "alternatePhone", label: "Alternate Phone", type: "tel" },
-    ],
+      { name: "alternatePhone", label: "Alternate Phone", type: "tel" }
+    ]
   },
   {
     id: "address",
@@ -47,21 +68,21 @@ const sections = [
       { name: "addressLine2", label: "Address Line 2" },
       { name: "city", label: "City", required: true },
       { name: "state", label: "State", required: true },
-      { name: "pinCode", label: "PIN / ZIP Code", required: true },
-    ],
+      { name: "pinCode", label: "PIN / ZIP Code", required: true }
+    ]
   },
   {
     id: "registration",
-    title: "Registration & Tax Details",
+    title: "I01–I02 · Registration & Tax Details",
     icon: FileText,
     fields: [
-      { name: "iecNumber", label: "IEC Number", required: true },
+      { name: "iecNumber", label: "IEC Number (I01)", required: true },
       { name: "iecIssueDate", label: "IEC Issue Date", type: "date" },
-      { name: "gstin", label: "GSTIN", required: true },
+      { name: "gstin", label: "GSTIN (I02)", required: true },
       { name: "panNumber", label: "PAN Number", required: true },
       { name: "adCode", label: "AD Code" },
-      { name: "rcmcNumber", label: "RCMC Number" },
-    ],
+      { name: "rcmcNumber", label: "RCMC Number" }
+    ]
   },
   {
     id: "bank",
@@ -73,9 +94,22 @@ const sections = [
       { name: "accountNumber", label: "Account Number", required: true },
       { name: "ifscCode", label: "IFSC Code" },
       { name: "swiftCode", label: "SWIFT Code" },
-      { name: "bankBranch", label: "Bank Branch" },
-    ],
+      { name: "bankBranch", label: "Bank Branch" }
+    ]
   },
+  {
+    id: "broker",
+    title: "I03 · Customs Broker (CHA) Authorisation — One-Time",
+    icon: ShieldCheck,
+    fields: [
+      { name: "chaName", label: "CHA / Customs Broker Name" },
+      { name: "chaLicenseNumber", label: "CHA Licence Number" },
+      { name: "chaLetterNumber", label: "Authorisation Letter Number" },
+      { name: "chaLetterDate", label: "Letter Date", type: "date" },
+      { name: "chaPortName", label: "Registered Customs Port", type: "select", options: PORTS },
+      { name: "chaValidUntil", label: "Authorisation Valid Until", type: "date" }
+    ]
+  }
 ];
 
 const emptyForm = {
@@ -106,160 +140,174 @@ const emptyForm = {
   ifscCode: "",
   swiftCode: "",
   bankBranch: "",
+  chaName: "",
+  chaLicenseNumber: "",
+  chaLetterNumber: "",
+  chaLetterDate: "",
+  chaPortName: "",
+  chaValidUntil: ""
 };
 
 export default function CompanySetup({
-  selectedImportId = "default",
+  importItem,
+  selectedImportId,
+  onUpdateImport,
   onBack,
-  onNext,
+  onNext
 }) {
-  const storageKey = `tradeflow_import_company_${selectedImportId}`;
-
-  const [form, setForm] = useState(emptyForm);
+  const [formData, setFormData] = useState(emptyForm);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
-    try {
-      const data = localStorage.getItem(storageKey);
-      setForm(data ? { ...emptyForm, ...JSON.parse(data) } : emptyForm);
-    } catch {
-      setForm(emptyForm);
-    }
+    const globalCompany = readStorageJSON(COMPANY_STORAGE_KEY, {});
+    const broker = readStorageJSON(IMPORT_BROKER_STORAGE_KEY, {});
+    const shipmentCompany = importItem?.companyDetails || {};
+
+    setFormData({
+      ...emptyForm,
+      ...globalCompany,
+      ...shipmentCompany,
+      chaName: broker.chaName || "",
+      chaLicenseNumber: broker.chaLicenseNumber || "",
+      chaLetterNumber: broker.letterNumber || "",
+      chaLetterDate: broker.letterDate || "",
+      chaPortName: broker.portName || "",
+      chaValidUntil: broker.validUntil || ""
+    });
     setSaved(false);
-  }, [storageKey]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedImportId]);
 
   const handleChange = (name, value) => {
-    setForm((prev) => ({ ...prev, [name]: value }));
+    setFormData((prev) => ({ ...prev, [name]: value }));
     setSaved(false);
   };
 
-  const handleSave = (e) => {
-    e.preventDefault();
+  const handleSubmit = (event) => {
+    event.preventDefault();
 
-    localStorage.setItem(storageKey, JSON.stringify(form));
+    const {
+      chaName,
+      chaLicenseNumber,
+      chaLetterNumber,
+      chaLetterDate,
+      chaPortName,
+      chaValidUntil,
+      ...companyFields
+    } = formData;
+
+    writeStorageJSON(COMPANY_STORAGE_KEY, companyFields);
+
+    if (chaName || chaLicenseNumber) {
+      writeStorageJSON(IMPORT_BROKER_STORAGE_KEY, {
+        chaName,
+        chaLicenseNumber,
+        letterNumber: chaLetterNumber,
+        letterDate: chaLetterDate,
+        portName: chaPortName,
+        validUntil: chaValidUntil,
+        updatedAt: new Date().toISOString()
+      });
+    }
+
+    onUpdateImport?.({ companyDetails: companyFields });
     setSaved(true);
   };
 
   return (
     <div className="import-company-page">
       <div className="import-company-header">
-        <button className="import-company-back" onClick={onBack}>
-          <ArrowLeft size={17} />
-          Back to Import
+        <button type="button" className="import-company-back" onClick={onBack}>
+          <ArrowLeft size={16} /> Back
         </button>
-
         <div className="import-company-heading">
           <div>
-            <span className="import-company-eyebrow">
-              IMPORT PROCESS / I01–I04
-            </span>
+            <span className="import-company-eyebrow">IMPORT / COMPANY SETUP</span>
             <h1>Company Setup</h1>
             <p>
-              Enter your company registration, contact, address and bank
-              information.
+              Saved once and autofilled across all Import &amp; Export documents (I01, I02, I03).
             </p>
           </div>
-
-          <span className="import-company-step">STEP 01 / 06</span>
+          <span className="import-company-step">I01–I03</span>
         </div>
       </div>
 
-      <form onSubmit={handleSave}>
-        <div className="import-company-content">
-          <div className="import-company-intro">
-            <div>
-              <h2>Importer Information</h2>
-              <p>
-                Complete the following details for your import business.
-              </p>
-            </div>
-            <span className="import-company-required">* Required fields</span>
-          </div>
-
-          {sections.map((section) => {
-            const Icon = section.icon;
-
-            return (
-              <section className="import-company-section" key={section.id}>
-                <div className="import-company-section-heading">
-                  <span className="import-company-section-icon">
-                    <Icon size={19} />
-                  </span>
-                  <div>
-                    <h3>{section.title}</h3>
-                    <p>Provide the relevant information below.</p>
-                  </div>
+      <form className="import-company-content" onSubmit={handleSubmit}>
+        {sections.map((section) => {
+          const Icon = section.icon;
+          return (
+            <section className="import-company-section" key={section.id}>
+              <div className="import-company-section-heading">
+                <span className="import-company-section-icon">
+                  <Icon size={19} />
+                </span>
+                <div>
+                  <h2>{section.title}</h2>
                 </div>
+              </div>
 
-                <div className="import-company-fields">
-                  {section.fields.map((field) => (
-                    <label className="import-company-field" key={field.name}>
-                      <span>
-                        {field.label}
-                        {field.required && (
-                          <b className="import-company-star"> *</b>
-                        )}
-                      </span>
-
-                      {field.type === "select" ? (
-                        <select
-                          value={form[field.name]}
-                          required={field.required}
-                          onChange={(e) =>
-                            handleChange(field.name, e.target.value)
-                          }
-                        >
-                          <option value="">Select {field.label}</option>
-                          {field.options.map((option) => (
-                            <option key={option} value={option}>
-                              {option}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <input
-                          type={field.type || "text"}
-                          value={form[field.name]}
-                          required={field.required}
-                          onChange={(e) =>
-                            handleChange(field.name, e.target.value)
-                          }
-                          placeholder={`Enter ${field.label.toLowerCase()}`}
-                        />
-                      )}
+              <div className="import-company-fields">
+                {section.fields.map((field) => (
+                  <div className="import-company-field" key={field.name}>
+                    <label>
+                      {field.label}
+                      {field.required && <span className="import-company-star"> *</span>}
                     </label>
-                  ))}
-                </div>
-              </section>
-            );
-          })}
+                    {field.type === "select" ? (
+                      <select
+                        value={formData[field.name] || ""}
+                        required={field.required}
+                        onChange={(e) => handleChange(field.name, e.target.value)}
+                      >
+                        <option value="">Select {field.label}</option>
+                        {withCurrentOption(
+                          field.options,
+                          formData[field.name]
+                        ).map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type={field.type || "text"}
+                        value={formData[field.name] || ""}
+                        required={field.required}
+                        onChange={(e) => handleChange(field.name, e.target.value)}
+                        placeholder={`Enter ${field.label.toLowerCase()}`}
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          );
+        })}
 
-          <div className="import-company-actions">
-            {saved && (
-              <span className="import-company-success">
-                <CheckCircle2 size={17} />
-                Company details saved successfully
-              </span>
-            )}
-
-            <button type="submit" className="import-company-save">
-              <Save size={17} />
-              Save Details
-            </button>
+        {saved && (
+          <div className="import-company-success">
+            <CheckCircle2 size={17} />
+            Company &amp; CHA details saved. They will autofill in all future documents.
           </div>
+        )}
+
+        <div className="import-company-actions">
+          <button type="submit" className="import-company-save">
+            <Save size={16} /> Save Company Details
+          </button>
+
+          {onNext && (
+            <button
+              type="button"
+              className="import-company-next"
+              onClick={onNext}
+            >
+              Next: Orders &amp; Contracts <ArrowRight size={16} />
+            </button>
+          )}
         </div>
       </form>
-
-      <div className="import-company-footer">
-        <button
-          type="button"
-          className="import-company-next"
-          onClick={onNext}
-        >
-          Next: Purchase Orders
-          <ArrowLeft size={16} className="import-company-arrow" />
-        </button>
-      </div>
     </div>
   );
 }

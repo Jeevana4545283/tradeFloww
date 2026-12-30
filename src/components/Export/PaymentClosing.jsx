@@ -38,12 +38,16 @@ const COMPANY_KEY = COMPANY_STORAGE_KEY;
 const initialBill = {
   billNumber: "",
   billDate: "",
+  placeOfIssue: "",
   exporterName: "",
   exporterAddress: "",
   exporterIEC: "",
   buyerName: "",
   buyerAddress: "",
   bankName: "",
+  draweeBank: "",
+  lcNumber: "",
+  lcDate: "",
   invoiceNumber: "",
   billAmount: "",
   currency: "USD",
@@ -51,6 +55,28 @@ const initialBill = {
   dueDate: "",
   acceptanceStatus: "Pending",
   remarks: ""
+};
+
+const initialShipmentAdvice = {
+  adviceRef: "",
+  adviceDate: "",
+  buyerName: "",
+  poNumber: "",
+  lcNumber: "",
+  goodsSummary: "",
+  invoiceNumber: "",
+  invoiceValue: "",
+  currency: "USD",
+  vesselVoyage: "",
+  transportDocNumber: "",
+  transportDocDate: "",
+  containerSeal: "",
+  grossWeight: "",
+  portOfLoading: "",
+  portOfDischarge: "",
+  sailedDate: "",
+  expectedArrival: "",
+  bankPresentationDate: ""
 };
 
 const initialPayment = {
@@ -74,6 +100,25 @@ const initialEbrc = {
   currency: "USD",
   realisationDate: "",
   remarks: ""
+};
+
+const initialCoveringLetter = {
+  letterDate: "",
+  ourRef: "",
+  bankName: "",
+  requestType: "Negotiate under Letter of Credit",
+  lcNumber: "",
+  issuingBank: "",
+  billAmount: "",
+  currency: "USD",
+  tenor: "At sight",
+  invoiceNumber: "",
+  shippingBillNumber: "",
+  blNumber: "",
+  creditAccount: "",
+  purposeCode: "P0101",
+  courierInstruction: "Issuing bank, in one lot",
+  enclosedSummary: "Bill of Exchange (2/0), Commercial Invoice (3/2), Packing List (3/2), B/L (3/3), Insurance (2/1), CoO (1/1)"
 };
 
 const today = todayISO;
@@ -152,6 +197,18 @@ export default function PaymentClosing({
 
   const [paymentForm, setPaymentForm] = useState(initialPayment);
   const [ebrcForm, setEbrcForm] = useState(initialEbrc);
+  const [coveringLetter, setCoveringLetter] = useState(initialCoveringLetter);
+  const [shipmentAdvice, setShipmentAdvice] = useState(initialShipmentAdvice);
+  const [serviceInvoices, setServiceInvoices] = useState([]);
+  const [serviceForm, setServiceForm] = useState({
+    vendorType: "Customs Broker (CHA)",
+    vendorName: "",
+    invoiceNumber: "",
+    invoiceDate: "",
+    currency: "INR",
+    amount: "",
+    remarks: ""
+  });
 
   const [bankAdvice, setBankAdvice] = useState(null);
   const [ebrcFile, setEbrcFile] = useState(null);
@@ -206,9 +263,17 @@ export default function PaymentClosing({
       savedBill.dueDate ||
       (creditDays ? addDaysToISO(defaultBillDate, creditDays) : "");
 
+    const lcDoc = getData(shipment.documents?.E09);
+    const sbDoc = getData(shipment.documents?.E17);
+    const blDoc = getData(shipment.documents?.E19);
+    const awbDoc = getData(shipment.documents?.E18);
+    const packingDoc = getData(shipment.documents?.E11);
+    const bookingDoc = getData(shipment.documents?.E12);
+
     setBillData({
       ...initialBill,
       billDate: defaultBillDate,
+      placeOfIssue: company.city || "",
       exporterName: company.companyName || company.name || "",
       exporterAddress,
       exporterIEC: company.iecNumber || company.iec || "",
@@ -224,6 +289,9 @@ export default function PaymentClosing({
         shipment.buyerAddress ||
         "",
       bankName: company.bankName || "",
+      draweeBank: lcDoc.issuingBank || "",
+      lcNumber: lcDoc.lcNumber || "",
+      lcDate: lcDoc.lcDate || "",
       invoiceNumber: invoice.invoiceNumber || "",
       billAmount: expectedAmount > 0 ? String(expectedAmount) : "",
       currency: expectedCurrency,
@@ -251,6 +319,68 @@ export default function PaymentClosing({
       ...initialEbrc,
       currency: expectedCurrency
     });
+
+    const savedBCL = getData(shipment.documents?.E20L);
+
+    setCoveringLetter({
+      ...initialCoveringLetter,
+      letterDate: today(),
+      ourRef: `BNK-${String(shipment.id || "").slice(-6)}`,
+      bankName: company.bankName || "",
+      requestType: billRequired && lcDoc.lcNumber
+        ? "Negotiate under Letter of Credit"
+        : "Send on Collection",
+      lcNumber: lcDoc.lcNumber || "",
+      issuingBank: lcDoc.issuingBank || "",
+      billAmount: expectedAmount > 0 ? String(expectedAmount) : "",
+      currency: expectedCurrency,
+      invoiceNumber: invoice.invoiceNumber || "",
+      shippingBillNumber: sbDoc.shippingBillNumber || "",
+      blNumber: blDoc.blNumber || awbDoc.awbNumber || "",
+      creditAccount: company.accountNumber || "",
+      ...savedBCL
+    });
+
+    const savedSA = getData(shipment.documents?.E19SA);
+    const firstContainer = shipment.documents?.E19?.containers?.[0];
+    const containerSealText = firstContainer
+      ? `${firstContainer.containerNumber || ""} / ${firstContainer.sealNumber || ""}`
+      : "";
+    const totalPkgs = (packingDoc.productLines || []).reduce(
+      (sum, l) => sum + Number(l.packageCount || 0),
+      0
+    );
+    const totalGross = (packingDoc.productLines || []).reduce(
+      (sum, l) => sum + (parseFloat(l.grossWeight) || 0),
+      0
+    );
+
+    setShipmentAdvice({
+      ...initialShipmentAdvice,
+      adviceRef: `SA-${String(shipment.id || "").slice(-6)}`,
+      adviceDate: today(),
+      buyerName: shipment.buyer || "",
+      poNumber: po.poNumber || "",
+      lcNumber: lcDoc.lcNumber || "",
+      goodsSummary: `${shipment.quantity || ""} ${shipment.product || ""}${totalPkgs ? ` in ${totalPkgs} packages` : ""}`.trim(),
+      invoiceNumber: invoice.invoiceNumber || "",
+      invoiceValue: expectedAmount > 0 ? String(expectedAmount) : "",
+      currency: expectedCurrency,
+      vesselVoyage: blDoc.vesselName || bookingDoc.vesselName || "",
+      transportDocNumber: blDoc.blNumber || awbDoc.awbNumber || "",
+      transportDocDate: blDoc.blDate || awbDoc.awbDate || "",
+      containerSeal: containerSealText,
+      grossWeight: totalGross > 0 ? `${totalGross} kg` : (blDoc.grossWeight || ""),
+      portOfLoading: blDoc.portOfLoading || bookingDoc.portOfLoading || "",
+      portOfDischarge: blDoc.portOfDischarge || bookingDoc.portOfDischarge || shipment.destinationPort || "",
+      sailedDate: blDoc.departureDate || bookingDoc.departureDate || "",
+      expectedArrival: blDoc.arrivalDate || bookingDoc.arrivalDate || "",
+      bankPresentationDate: savedBCL.letterDate || "",
+      ...savedSA
+    });
+
+    const savedServices = getData(shipment.documents?.E20S).records || [];
+    setServiceInvoices(Array.isArray(savedServices) ? savedServices : []);
 
     setBankAdvice(null);
     setEbrcFile(null);
@@ -436,6 +566,11 @@ export default function PaymentClosing({
       billData.dueDate < billData.billDate
     ) {
       return "Due date cannot be earlier than the bill date.";
+    }
+
+    const lcAmount = Number(getData(shipment?.documents?.E09).lcAmount || 0);
+    if (lcAmount > 0 && Number(billData.billAmount) > lcAmount + 0.01) {
+      return `Bill amount (${billData.currency} ${billData.billAmount}) cannot exceed the LC value (${lcAmount}).`;
     }
 
     // Due date can be in the future.
@@ -1101,6 +1236,31 @@ export default function PaymentClosing({
             (v) => handleBillChange("bankName", v),
             { required: true }
           )}
+
+          {renderField(
+            "Drawee (Issuing Bank)",
+            billData.draweeBank,
+            (v) => handleBillChange("draweeBank", v)
+          )}
+
+          {renderField(
+            "Place of Issue",
+            billData.placeOfIssue,
+            (v) => handleBillChange("placeOfIssue", v)
+          )}
+
+          {renderField(
+            "LC Number",
+            billData.lcNumber,
+            (v) => handleBillChange("lcNumber", v)
+          )}
+
+          {renderField(
+            "LC Issue Date",
+            billData.lcDate,
+            (v) => handleBillChange("lcDate", v),
+            { type: "date", maxDate: true }
+          )}
         </div>
       </div>
 
@@ -1138,54 +1298,21 @@ export default function PaymentClosing({
       </div>
 
       <div className="payment-print-document">
-        <h2>BILL OF EXCHANGE</h2>
+        <h2>BILL OF EXCHANGE — FIRST OF EXCHANGE</h2>
+        <p><strong>No.:</strong> {billData.billNumber} · <strong>Place &amp; Date:</strong> {billData.placeOfIssue || "—"}, {formatDate(billData.billDate)} · <strong>Amount:</strong> {billData.currency} {billData.billAmount}</p>
+        <p>Pay to the order of <strong>{billData.bankName}</strong> (Payee / Negotiating Bank), SECOND of the same tenor and date being unpaid.</p>
+        <p><strong>Drawn under LC:</strong> {billData.lcNumber || "—"} {billData.lcDate ? `dt ${formatDate(billData.lcDate)}` : ""} · <strong>Invoice:</strong> {billData.invoiceNumber}</p>
+        <p><strong>To (Drawee / Issuing Bank):</strong> {billData.draweeBank || billData.buyerName} · <strong>Payment Type:</strong> {billData.paymentType} · <strong>Due Date:</strong> {formatDate(billData.dueDate)}</p>
+        <p><strong>For (Drawer):</strong> {billData.exporterName} (IEC: {billData.exporterIEC}) — Authorised Signatory: ____________________</p>
 
-        <p>
-          <strong>Bill Number:</strong> {billData.billNumber}
-        </p>
-        <p>
-          <strong>Date:</strong> {formatDate(billData.billDate)}
-        </p>
-        <p>
-          <strong>Exporter:</strong> {billData.exporterName}
-        </p>
-        <p>
-          <strong>Exporter Address:</strong> {billData.exporterAddress}
-        </p>
-        <p>
-          <strong>IEC:</strong> {billData.exporterIEC}
-        </p>
-        <p>
-          <strong>Buyer:</strong> {billData.buyerName}
-        </p>
-        <p>
-          <strong>Buyer Address:</strong> {billData.buyerAddress}
-        </p>
-        <p>
-          <strong>Invoice Number:</strong> {billData.invoiceNumber}
-        </p>
-        <p>
-          <strong>Amount:</strong> {billData.currency} {billData.billAmount}
-        </p>
-        <p>
-          <strong>Payment Type:</strong> {billData.paymentType}
-        </p>
-        <p>
-          <strong>Due Date:</strong> {formatDate(billData.dueDate)}
-        </p>
-        <p>
-          <strong>Bank:</strong> {billData.bankName}
-        </p>
-        <p>
-          <strong>Acceptance Status:</strong> {billData.acceptanceStatus}
-        </p>
-        <p>
-          <strong>Remarks:</strong> {billData.remarks}
-        </p>
+        <hr style={{ margin: "22px 0" }} />
 
-        <br />
-
-        <p>Authorised Signatory: ____________________</p>
+        <h2>BILL OF EXCHANGE — SECOND OF EXCHANGE</h2>
+        <p><strong>No.:</strong> {billData.billNumber} · <strong>Place &amp; Date:</strong> {billData.placeOfIssue || "—"}, {formatDate(billData.billDate)} · <strong>Amount:</strong> {billData.currency} {billData.billAmount}</p>
+        <p>Pay to the order of <strong>{billData.bankName}</strong> (Payee / Negotiating Bank), FIRST of the same tenor and date being unpaid.</p>
+        <p><strong>Drawn under LC:</strong> {billData.lcNumber || "—"} {billData.lcDate ? `dt ${formatDate(billData.lcDate)}` : ""} · <strong>Invoice:</strong> {billData.invoiceNumber}</p>
+        <p><strong>To (Drawee / Issuing Bank):</strong> {billData.draweeBank || billData.buyerName} · <strong>Payment Type:</strong> {billData.paymentType} · <strong>Due Date:</strong> {formatDate(billData.dueDate)}</p>
+        <p><strong>For (Drawer):</strong> {billData.exporterName} (IEC: {billData.exporterIEC}) — Authorised Signatory: ____________________</p>
       </div>
     </>
   );
@@ -1700,6 +1827,305 @@ export default function PaymentClosing({
     </>
   );
 
+  const handleSaveCoveringLetter = () => {
+    if (!coveringLetter.bankName || !coveringLetter.invoiceNumber || !coveringLetter.billAmount) {
+      showError("Bank name, invoice number, and bill amount are required for the Bank Covering Letter.");
+      return;
+    }
+
+    onUpdateDocument?.("E20L", {
+      status: "Generated",
+      type: "created",
+      data: { ...coveringLetter },
+      generatedAt: new Date().toISOString()
+    });
+    showMessage("Bank Covering Letter saved.");
+  };
+
+  const renderCoveringLetter = () => (
+    <>
+      <div className="payment-form-heading">
+        <div>
+          <h3>Bank Covering Letter (Export Bill Lodgement)</h3>
+          <p>Sent to your bank with the shipping documents for LC negotiation or collection.</p>
+        </div>
+        <span className="payment-created-label">Created by Exporter</span>
+      </div>
+
+      <div className="payment-form-section">
+        <div className="payment-form-grid">
+          {renderField("Letter Date", coveringLetter.letterDate, (v) => setCoveringLetter((p) => ({ ...p, letterDate: v })), { type: "date", maxDate: true })}
+          {renderField("Our Reference", coveringLetter.ourRef, (v) => setCoveringLetter((p) => ({ ...p, ourRef: v })))}
+          {renderField("Bank Name", coveringLetter.bankName, (v) => setCoveringLetter((p) => ({ ...p, bankName: v })), { required: true })}
+          {renderField("Request Type", coveringLetter.requestType, (v) => setCoveringLetter((p) => ({ ...p, requestType: v })), {
+            type: "select",
+            choices: [
+              { value: "Negotiate under Letter of Credit", label: "Negotiate under Letter of Credit" },
+              { value: "Send on Collection (D/P)", label: "Send on Collection (D/P)" },
+              { value: "Send on Collection (D/A)", label: "Send on Collection (D/A)" },
+              { value: "Send on Collection", label: "Send on Collection" }
+            ]
+          })}
+          {renderField("LC Number", coveringLetter.lcNumber, (v) => setCoveringLetter((p) => ({ ...p, lcNumber: v })))}
+          {renderField("Issuing Bank", coveringLetter.issuingBank, (v) => setCoveringLetter((p) => ({ ...p, issuingBank: v })))}
+          {renderField("Bill Amount", coveringLetter.billAmount, (v) => setCoveringLetter((p) => ({ ...p, billAmount: v })), { type: "number", required: true })}
+          {renderField("Currency", coveringLetter.currency, (v) => setCoveringLetter((p) => ({ ...p, currency: v })), { type: "select", choices: CURRENCIES.map((c) => ({ value: c, label: c })) })}
+          {renderField("Tenor", coveringLetter.tenor, (v) => setCoveringLetter((p) => ({ ...p, tenor: v })))}
+          {renderField("Invoice Number", coveringLetter.invoiceNumber, (v) => setCoveringLetter((p) => ({ ...p, invoiceNumber: v })), { required: true })}
+          {renderField("Shipping Bill Number", coveringLetter.shippingBillNumber, (v) => setCoveringLetter((p) => ({ ...p, shippingBillNumber: v })))}
+          {renderField("B/L or AWB Number", coveringLetter.blNumber, (v) => setCoveringLetter((p) => ({ ...p, blNumber: v })))}
+          {renderField("Credit Proceeds Account", coveringLetter.creditAccount, (v) => setCoveringLetter((p) => ({ ...p, creditAccount: v })))}
+          {renderField("Purpose Code", coveringLetter.purposeCode, (v) => setCoveringLetter((p) => ({ ...p, purposeCode: v })))}
+          {renderField("Courier Instruction", coveringLetter.courierInstruction, (v) => setCoveringLetter((p) => ({ ...p, courierInstruction: v })))}
+        </div>
+      </div>
+
+      <div className="payment-form-section">
+        <h4>Documents Enclosed (Originals / Copies)</h4>
+        <textarea
+          className="payment-wide-textarea"
+          rows={3}
+          value={coveringLetter.enclosedSummary}
+          onChange={(e) => setCoveringLetter((p) => ({ ...p, enclosedSummary: e.target.value }))}
+        />
+      </div>
+
+      <div className="payment-form-actions">
+        <button type="button" className="payment-primary-btn" onClick={handleSaveCoveringLetter}>
+          <Save size={16} /> Save Covering Letter
+        </button>
+        <button type="button" className="payment-secondary-btn" onClick={() => window.print()}>
+          <Printer size={16} /> Print / Save as PDF
+        </button>
+      </div>
+
+      <div className="payment-print-document">
+        <h2>BANK COVERING LETTER (EXPORT BILL LODGEMENT)</h2>
+        <p><strong>To:</strong> {coveringLetter.bankName || "—"} (Trade Finance Department)</p>
+        <p><strong>Date:</strong> {formatDate(coveringLetter.letterDate)} · <strong>Our Ref:</strong> {coveringLetter.ourRef || "—"}</p>
+        <p><strong>Request:</strong> {coveringLetter.requestType || "—"}</p>
+        <p><strong>LC No.:</strong> {coveringLetter.lcNumber || "—"} · <strong>Issuing Bank:</strong> {coveringLetter.issuingBank || "—"}</p>
+        <p><strong>Bill Amount:</strong> {coveringLetter.currency} {coveringLetter.billAmount} · <strong>Tenor:</strong> {coveringLetter.tenor || "—"}</p>
+        <p><strong>Invoice No.:</strong> {coveringLetter.invoiceNumber || "—"} · <strong>Shipping Bill:</strong> {coveringLetter.shippingBillNumber || "—"} · <strong>B/L / AWB:</strong> {coveringLetter.blNumber || "—"}</p>
+        <p><strong>Documents Enclosed:</strong> {coveringLetter.enclosedSummary || "—"}</p>
+        <p><strong>Credit Proceeds To:</strong> {coveringLetter.creditAccount || "—"} · <strong>Purpose Code:</strong> {coveringLetter.purposeCode || "—"}</p>
+        <p><strong>Courier To:</strong> {coveringLetter.courierInstruction || "—"}</p>
+        <br />
+        <p>Authorised Signatory: ____________________</p>
+      </div>
+    </>
+  );
+
+  const handleSaveShipmentAdvice = () => {
+    if (!shipmentAdvice.buyerName || !shipmentAdvice.invoiceNumber || !shipmentAdvice.transportDocNumber) {
+      showError("Buyer name, invoice number, and B/L or AWB number are required for Shipment Advice.");
+      return;
+    }
+
+    onUpdateDocument?.("E19SA", {
+      status: "Generated",
+      type: "created",
+      data: { ...shipmentAdvice },
+      generatedAt: new Date().toISOString()
+    });
+    showMessage("Shipment Advice to Buyer saved.");
+  };
+
+  const renderShipmentAdvice = () => (
+    <>
+      <div className="payment-form-heading">
+        <div>
+          <h3>Shipment Advice to Buyer</h3>
+          <p>Short notice confirming goods have shipped (often required under a Letter of Credit).</p>
+        </div>
+        <span className="payment-created-label">Created by Exporter</span>
+      </div>
+
+      <div className="payment-form-section">
+        <div className="payment-form-grid">
+          {renderField("Advice Reference", shipmentAdvice.adviceRef, (v) => setShipmentAdvice((p) => ({ ...p, adviceRef: v })))}
+          {renderField("Advice Date", shipmentAdvice.adviceDate, (v) => setShipmentAdvice((p) => ({ ...p, adviceDate: v })), { type: "date", maxDate: true })}
+          {renderField("Buyer Name", shipmentAdvice.buyerName, (v) => setShipmentAdvice((p) => ({ ...p, buyerName: v })), { required: true })}
+          {renderField("PO Number", shipmentAdvice.poNumber, (v) => setShipmentAdvice((p) => ({ ...p, poNumber: v })))}
+          {renderField("LC Number", shipmentAdvice.lcNumber, (v) => setShipmentAdvice((p) => ({ ...p, lcNumber: v })))}
+          {renderField("Goods Summary", shipmentAdvice.goodsSummary, (v) => setShipmentAdvice((p) => ({ ...p, goodsSummary: v })))}
+          {renderField("Invoice Number", shipmentAdvice.invoiceNumber, (v) => setShipmentAdvice((p) => ({ ...p, invoiceNumber: v })), { required: true })}
+          {renderField("Invoice Value", shipmentAdvice.invoiceValue, (v) => setShipmentAdvice((p) => ({ ...p, invoiceValue: v })), { type: "number" })}
+          {renderField("Currency", shipmentAdvice.currency, (v) => setShipmentAdvice((p) => ({ ...p, currency: v })), { type: "select", choices: CURRENCIES.map((c) => ({ value: c, label: c })) })}
+          {renderField("Vessel / Voyage", shipmentAdvice.vesselVoyage, (v) => setShipmentAdvice((p) => ({ ...p, vesselVoyage: v })))}
+          {renderField("B/L or AWB Number", shipmentAdvice.transportDocNumber, (v) => setShipmentAdvice((p) => ({ ...p, transportDocNumber: v })), { required: true })}
+          {renderField("B/L or AWB Date", shipmentAdvice.transportDocDate, (v) => setShipmentAdvice((p) => ({ ...p, transportDocDate: v })), { type: "date", maxDate: true })}
+          {renderField("Container / Seal", shipmentAdvice.containerSeal, (v) => setShipmentAdvice((p) => ({ ...p, containerSeal: v })))}
+          {renderField("Gross Weight", shipmentAdvice.grossWeight, (v) => setShipmentAdvice((p) => ({ ...p, grossWeight: v })))}
+          {renderField("Port of Loading", shipmentAdvice.portOfLoading, (v) => setShipmentAdvice((p) => ({ ...p, portOfLoading: v })))}
+          {renderField("Port of Discharge", shipmentAdvice.portOfDischarge, (v) => setShipmentAdvice((p) => ({ ...p, portOfDischarge: v })))}
+          {renderField("Sailed Date (ETD)", shipmentAdvice.sailedDate, (v) => setShipmentAdvice((p) => ({ ...p, sailedDate: v })), { type: "date" })}
+          {renderField("Expected Arrival (ETA)", shipmentAdvice.expectedArrival, (v) => setShipmentAdvice((p) => ({ ...p, expectedArrival: v })), { type: "date" })}
+          {renderField("Bank Presentation Date", shipmentAdvice.bankPresentationDate, (v) => setShipmentAdvice((p) => ({ ...p, bankPresentationDate: v })), { type: "date" })}
+        </div>
+      </div>
+
+      <div className="payment-form-actions">
+        <button type="button" className="payment-primary-btn" onClick={handleSaveShipmentAdvice}>
+          <Save size={16} /> Save Shipment Advice
+        </button>
+        <button type="button" className="payment-secondary-btn" onClick={() => window.print()}>
+          <Printer size={16} /> Print / Save as PDF
+        </button>
+      </div>
+
+      <div className="payment-print-document">
+        <h2>SHIPMENT ADVICE TO BUYER</h2>
+        <p><strong>Ref:</strong> {shipmentAdvice.adviceRef || "—"} · <strong>Date:</strong> {formatDate(shipmentAdvice.adviceDate)}</p>
+        <p><strong>To:</strong> {shipmentAdvice.buyerName || "—"}</p>
+        <p><strong>PO No.:</strong> {shipmentAdvice.poNumber || "—"} · <strong>LC No.:</strong> {shipmentAdvice.lcNumber || "—"}</p>
+        <p><strong>Goods:</strong> {shipmentAdvice.goodsSummary || "—"}</p>
+        <p><strong>Invoice No. &amp; Value:</strong> {shipmentAdvice.invoiceNumber || "—"} · {shipmentAdvice.currency} {shipmentAdvice.invoiceValue || "—"}</p>
+        <p><strong>Vessel / Voyage:</strong> {shipmentAdvice.vesselVoyage || "—"} · <strong>B/L / AWB:</strong> {shipmentAdvice.transportDocNumber || "—"} ({formatDate(shipmentAdvice.transportDocDate)})</p>
+        <p><strong>Container / Seal:</strong> {shipmentAdvice.containerSeal || "—"} · <strong>Gross Weight:</strong> {shipmentAdvice.grossWeight || "—"}</p>
+        <p><strong>POL:</strong> {shipmentAdvice.portOfLoading || "—"} · <strong>POD:</strong> {shipmentAdvice.portOfDischarge || "—"}</p>
+        <p><strong>Sailed (ETD):</strong> {formatDate(shipmentAdvice.sailedDate)} · <strong>Expected Arrival (ETA):</strong> {formatDate(shipmentAdvice.expectedArrival)}</p>
+        <p><strong>Bank Presentation Date:</strong> {formatDate(shipmentAdvice.bankPresentationDate)}</p>
+        <br />
+        <p>Authorised Signatory: ____________________</p>
+      </div>
+    </>
+  );
+
+  const handleAddServiceInvoice = () => {
+    if (!serviceForm.vendorName || !serviceForm.invoiceNumber || !serviceForm.amount || Number(serviceForm.amount) <= 0) {
+      showError("Vendor name, invoice number, and positive amount are required.");
+      return;
+    }
+    const next = [
+      ...serviceInvoices,
+      { ...serviceForm, id: makeId("SVC"), recordedAt: new Date().toISOString() }
+    ];
+    setServiceInvoices(next);
+    onUpdateDocument?.("E20S", {
+      status: "Recorded",
+      type: "received",
+      data: { records: next }
+    });
+    setServiceForm({
+      vendorType: "Customs Broker (CHA)",
+      vendorName: "",
+      invoiceNumber: "",
+      invoiceDate: "",
+      currency: "INR",
+      amount: "",
+      remarks: ""
+    });
+    showMessage("Service invoice recorded.");
+  };
+
+  const handleDeleteServiceInvoice = (id) => {
+    const next = serviceInvoices.filter((item) => item.id !== id);
+    setServiceInvoices(next);
+    onUpdateDocument?.("E20S", {
+      status: next.length ? "Recorded" : "Pending",
+      type: "received",
+      data: { records: next }
+    });
+    showMessage("Service invoice removed.");
+  };
+
+  const renderServiceInvoices = () => {
+    const totalByCurrency = serviceInvoices.reduce((acc, item) => {
+      const cur = item.currency || "INR";
+      acc[cur] = (acc[cur] || 0) + Number(item.amount || 0);
+      return acc;
+    }, {});
+
+    return (
+      <>
+        <div className="payment-form-heading">
+          <div>
+            <h3>Service Invoices (2-09)</h3>
+            <p>Record CHA, freight forwarder, transporter, and shipping line bills to track shipment cost.</p>
+          </div>
+          <span className="payment-received-label">Cost Bills</span>
+        </div>
+
+        {serviceInvoices.length > 0 && (
+          <div className="payment-table-wrap">
+            <table className="payment-table">
+              <thead>
+                <tr>
+                  <th>Type</th>
+                  <th>Vendor</th>
+                  <th>Invoice No.</th>
+                  <th>Date</th>
+                  <th>Amount</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {serviceInvoices.map((inv) => (
+                  <tr key={inv.id}>
+                    <td>{inv.vendorType}</td>
+                    <td>{inv.vendorName}</td>
+                    <td>{inv.invoiceNumber}</td>
+                    <td>{formatDate(inv.invoiceDate)}</td>
+                    <td>{inv.currency} {Number(inv.amount || 0).toFixed(2)}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="payment-delete-btn"
+                        onClick={() => handleDeleteServiceInvoice(inv.id)}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {Object.keys(totalByCurrency).length > 0 && (
+          <div className="payment-info-note" style={{ marginTop: 12 }}>
+            <Receipt size={17} />
+            <p>
+              <strong>Total Service Cost:</strong>{" "}
+              {Object.entries(totalByCurrency)
+                .map(([cur, val]) => `${cur} ${val.toFixed(2)}`)
+                .join(" · ")}
+            </p>
+          </div>
+        )}
+
+        <div className="payment-form-section">
+          <div className="payment-form-grid">
+            {renderField("Service Type", serviceForm.vendorType, (v) => setServiceForm((p) => ({ ...p, vendorType: v })), {
+              type: "select",
+              choices: [
+                { value: "Customs Broker (CHA)", label: "Customs Broker (CHA)" },
+                { value: "Freight Forwarder", label: "Freight Forwarder" },
+                { value: "Transporter", label: "Transporter" },
+                { value: "Shipping Line", label: "Shipping Line" },
+                { value: "Inspection Agency", label: "Inspection Agency" },
+                { value: "Other", label: "Other" }
+              ]
+            })}
+            {renderField("Vendor Name", serviceForm.vendorName, (v) => setServiceForm((p) => ({ ...p, vendorName: v })), { required: true })}
+            {renderField("Invoice Number", serviceForm.invoiceNumber, (v) => setServiceForm((p) => ({ ...p, invoiceNumber: v })), { required: true })}
+            {renderField("Invoice Date", serviceForm.invoiceDate, (v) => setServiceForm((p) => ({ ...p, invoiceDate: v })), { type: "date", maxDate: true })}
+            {renderField("Currency", serviceForm.currency, (v) => setServiceForm((p) => ({ ...p, currency: v })), { type: "select", choices: CURRENCIES.map((c) => ({ value: c, label: c })) })}
+            {renderField("Amount", serviceForm.amount, (v) => setServiceForm((p) => ({ ...p, amount: v })), { type: "number", required: true, min: "0", step: "0.01" })}
+          </div>
+        </div>
+
+        <div className="payment-form-actions">
+          <button type="button" className="payment-primary-btn" onClick={handleAddServiceInvoice}>
+            <Plus size={16} /> Add Service Invoice
+          </button>
+        </div>
+      </>
+    );
+  };
+
   // Section status
   const statusOf = (id) => {
     if (id === "E20") {
@@ -1752,6 +2178,27 @@ export default function PaymentClosing({
           }
         ]
       : []),
+
+    {
+      id: "advice",
+      label: "Shipment Advice",
+      code: "SA",
+      status: shipment?.documents?.E19SA?.status || "Pending"
+    },
+
+    {
+      id: "covering",
+      label: "Bank Covering Letter",
+      code: "BCL",
+      status: shipment?.documents?.E20L?.status || "Pending"
+    },
+
+    {
+      id: "services",
+      label: "Service Invoices",
+      code: "2-09",
+      status: serviceInvoices.length ? "Recorded" : "Pending"
+    },
 
     {
       id: "payments",
@@ -1949,6 +2396,12 @@ export default function PaymentClosing({
           )}
 
           {activeTab === "bill" && renderBill()}
+
+          {activeTab === "advice" && renderShipmentAdvice()}
+
+          {activeTab === "covering" && renderCoveringLetter()}
+
+          {activeTab === "services" && renderServiceInvoices()}
 
           {activeTab === "payments" && (
             <>

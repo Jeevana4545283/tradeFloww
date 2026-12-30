@@ -84,6 +84,8 @@ const getTransportDefaults = shipment => {
   const invoice = getDocumentData(shipment?.documents?.E10);
   const packing = getDocumentData(shipment?.documents?.E11);
   const booking = getDocumentData(shipment?.documents?.E12);
+  const lc = getDocumentData(shipment?.documents?.E09);
+  const sb = getDocumentData(shipment?.documents?.E17);
 
   const productLines =
     invoice.productLines ||
@@ -148,7 +150,30 @@ const getTransportDefaults = shipment => {
     containerSize: booking.containerSize || "20 FT",
     containerCount: booking.containerCount || "",
     originAirport: shipment?.originAirport || "",
-    destinationAirport: shipment?.destinationAirport || ""
+    destinationAirport: shipment?.destinationAirport || "",
+    invoiceNumber: invoice.invoiceNumber || "",
+    lcNumber: lc.lcNumber || "",
+    shippingBillNumber: sb.shippingBillNumber || "",
+    shippingBillDate: sb.shippingBillDate || "",
+    blType: "Original, negotiable",
+    originalsCount: "3 originals / 3 copies",
+    lcClauses: "",
+    weighbridgeSlip: "",
+    tareWeight: "",
+    blReleaseInstruction: "",
+    draftApprovalEmail: company.email || "",
+    ewayBillNumber: "",
+    ewayBillDate: "",
+    vehicleNumber: "",
+    ewayValidUntil: "",
+    iataCode: "",
+    shipperRef: "",
+    volumeWeight: "",
+    chargeableWeight: "",
+    declaredValueCustoms: invoice.invoiceTotal || shipment?.value || "",
+    declaredValueCarriage: "NVD (no value declared)",
+    dangerousGoods: "No",
+    documentsEnclosed: "Commercial invoice (3), packing list (3), Shipping Bill copy"
   };
 };
 
@@ -171,7 +196,17 @@ const airDocument = {
     { name: "productDescription", label: "Description of Goods", type: "textarea", required: true },
     { name: "numberOfPackages", label: "Number of Packages", type: "number", required: true },
     { name: "grossWeight", label: "Gross Weight" },
-    { name: "dimensions", label: "Package Dimensions" },
+    { name: "dimensions", label: "Package Dimensions (cm)" },
+    { name: "volumeWeight", label: "Volume Weight (kg)", type: "number" },
+    { name: "chargeableWeight", label: "Chargeable Weight (kg)", type: "number" },
+    { name: "iataCode", label: "Air Freight Agent IATA Code" },
+    { name: "shipperRef", label: "Shipper's Ref" },
+    { name: "invoiceNumber", label: "Invoice Number (E10)" },
+    { name: "shippingBillNumber", label: "Shipping Bill Number (E17)" },
+    { name: "declaredValueCustoms", label: "Declared Value for Customs", type: "number" },
+    { name: "declaredValueCarriage", label: "Declared Value for Carriage" },
+    { name: "dangerousGoods", label: "Dangerous Goods?", type: "select", options: ["No", "Yes"] },
+    { name: "documentsEnclosed", label: "Documents Enclosed", type: "textarea" },
     { name: "handlingInstructions", label: "Special Handling Instructions", type: "textarea" },
     { name: "departureDate", label: "Requested Departure Date", type: "date" }
   ],
@@ -224,6 +259,21 @@ const seaDocument = {
       type: "select",
       options: ["Prepaid", "Collect"]
     },
+    { name: "invoiceNumber", label: "Invoice Number (E10)" },
+    { name: "lcNumber", label: "LC Number (E09)" },
+    { name: "shippingBillNumber", label: "Shipping Bill Number (E17)" },
+    { name: "shippingBillDate", label: "Shipping Bill Date", type: "date" },
+    { name: "blType", label: "B/L Type", type: "select", options: ["Original, negotiable", "Express / Sea Waybill", "Telex Release"] },
+    { name: "originalsCount", label: "No. of Originals / Copies" },
+    { name: "lcClauses", label: "Required B/L Clauses (from LC)", type: "textarea" },
+    { name: "weighbridgeSlip", label: "Weighbridge Slip Ref" },
+    { name: "tareWeight", label: "Container Tare Weight (kg)", type: "number" },
+    { name: "blReleaseInstruction", label: "B/L Release Instruction" },
+    { name: "ewayBillNumber", label: "E-way Bill Number (2-03)" },
+    { name: "ewayBillDate", label: "E-way Bill Date", type: "date" },
+    { name: "vehicleNumber", label: "Truck / Vehicle Number" },
+    { name: "ewayValidUntil", label: "E-way Bill Valid Until", type: "date" },
+    { name: "draftApprovalEmail", label: "Draft B/L Approval Email", type: "email" },
     { name: "specialInstructions", label: "Special Shipping Instructions", type: "textarea" },
     { name: "departureDate", label: "Requested Departure Date", type: "date" }
   ],

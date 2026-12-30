@@ -37,7 +37,8 @@ import {
   getTotalPaidAmount,
   getExpectedCurrency,
   getNextExportAction,
-  getPaymentRecords
+  getPaymentRecords,
+  isInsuranceRequiredByExporter
 } from "./exportConstants";
 
 // --------------------------------------------------
@@ -103,10 +104,24 @@ const getRequiredExportDocuments = (shipment) => {
     "E10",
     "E11",
     "E12",
-    "E15",
     "E17C",
     "E17"
   ];
+
+  // E15: Certificate of Origin (3B-06) — default true for legacy shipments
+  if (shipment.cooRequired !== false) {
+    required.push("E15");
+  }
+
+  // E10E: GST E-invoice IRN (3B-02)
+  if (shipment.eInvoiceRequired) {
+    required.push("E10E");
+  }
+
+  // E15P: Product-specific certificates (3B-04)
+  if (shipment.productCertRequired) {
+    required.push("E15P");
+  }
 
   // E16: One-time CHA Authorisation Letter — only required if not already saved on broker record.
   if (
@@ -131,10 +146,10 @@ const getRequiredExportDocuments = (shipment) => {
     required.push("E13");
   }
 
-  // E14: Insurance certificate only when exporter arranges insurance
+  // E14: Insurance certificate when exporter arranges insurance or Incoterm is CIP/CIF
   if (
-    shipment.insurance &&
-    shipment.insuranceByExporter
+    (shipment.insurance && shipment.insuranceByExporter) ||
+    isInsuranceRequiredByExporter(shipment)
   ) {
     required.push("E14");
   }
@@ -408,19 +423,23 @@ const emptyForm = {
   payment: "Advance",
   creditDays: "",
   transport: "Sea",
+  incoterm: "FOB - Free on Board",
   date: "",
   shipByDate: "",
   eic: false,
   inspection: false,
   insurance: false,
-  insuranceByExporter: false
+  insuranceByExporter: false,
+  cooRequired: true,
+  eInvoiceRequired: false,
+  productCertRequired: false
 };
 
 // --------------------------------------------------
 // MAIN EXPORT COMPONENT
 // --------------------------------------------------
 
-export default function Export({ initialStage = null }) {
+export default function Export({ initialStage = null, onStageChange }) {
   const [shipments, setShipments] = useState(loadShipments);
 
   const [activeStage, setActiveStage] = useState(initialStage);
@@ -735,6 +754,7 @@ export default function Export({ initialStage = null }) {
 
   const goToOverview = () => {
     setActiveStage(null);
+    onStageChange?.(null);
     setSelectedId("");
     setShowShipmentDetails(false);
   };
@@ -759,6 +779,7 @@ export default function Export({ initialStage = null }) {
     }
 
     setActiveStage(stageId);
+    onStageChange?.(stageId);
     setShowShipmentDetails(false);
   };
 
@@ -1241,6 +1262,7 @@ export default function Export({ initialStage = null }) {
                     <th>Buyer / Product</th>
                     <th>Destination</th>
                     <th>Order Value</th>
+                    <th>Payment</th>
                     <th>Transport</th>
                     <th>Document Progress</th>
                     <th>Status</th>
@@ -1291,6 +1313,8 @@ export default function Export({ initialStage = null }) {
                           ).toLocaleString("en-IN")}
                         </td>
 
+                        <td>{shipment.payment || "—"}</td>
+
                         <td>{shipment.transport}</td>
 
                         <td>
@@ -1340,7 +1364,7 @@ export default function Export({ initialStage = null }) {
                   {visibleShipments.length === 0 && (
                     <tr>
                       <td
-                        colSpan="8"
+                        colSpan="9"
                         className="export-empty"
                       >
                         No shipments found.

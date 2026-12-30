@@ -1,3 +1,4 @@
+
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
 /* =========================================
@@ -5,21 +6,27 @@
 ========================================= */
 
 :root {
-  font-family: 'Inter', sans-serif;
-  color: #172b35;
-  background: #f5f8f9;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: #111e24;
+  background: #f4f7f8;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
 
-  --primary: #087e7a;
-  --primary-dark: #066763;
-  --primary-light: #e7f5f3;
-  --text: #172b35;
-  --muted: #7c8b93;
-  --border: #e6ecef;
+  --primary: #0c5058;
+  --primary-dark: #093f46;
+  --primary-light: #e4f1f2;
+  --accent: #d9532f;
+  --accent-light: #fbeae4;
+  --text: #111e24;
+  --text-body: #263942;
+  --muted: #5f727b;
+  --subtle: #7c8e96;
+  --border: #e1e7ea;
+  --border-input: #d5dfe3;
   --surface: #ffffff;
-  --background: #f5f8f9;
+  --surface-inset: #f3f6f7;
+  --background: #f4f7f8;
 }
 
 * {
@@ -1886,12 +1893,12 @@ a {
 
 .export-modal {
   width: 100%;
-  max-width: 620px;
+  max-width: 680px;
   max-height: 90vh;
   overflow-y: auto;
   background: #ffffff;
   border-radius: 14px;
-  padding: 26px 28px;
+  padding: 28px 30px;
   box-shadow: 0 24px 60px rgba(16, 43, 43, 0.22);
   border: 1px solid var(--border);
   animation: modalFadeIn 0.2s ease-out;
@@ -1916,8 +1923,34 @@ a {
   justify-content: space-between;
   gap: 16px;
   padding-bottom: 18px;
-  margin-bottom: 22px;
+  margin-bottom: 20px;
   border-bottom: 1px solid var(--border);
+}
+
+.export-form-section {
+  margin-top: 24px;
+  margin-bottom: 14px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.export-modal-heading + .export-form-section {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+.export-form-section h3 {
+  font-size: 14px;
+  font-weight: 700;
+  color: #19343b;
+  margin: 0 0 3px;
+}
+
+.export-form-section p {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0;
 }
 
 .export-modal-header h2,
@@ -1959,7 +1992,11 @@ a {
 .export-form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px 18px;
+  gap: 16px 20px;
+}
+
+.export-buyer-search-field input {
+  padding-right: 36px;
 }
 
 .export-form-grid label {
@@ -2009,14 +2046,14 @@ a {
 }
 
 .export-conditions {
-  margin-top: 22px;
-  padding: 16px 18px;
+  margin-top: 24px;
+  padding: 18px 20px;
   background: #f8fafb;
   border: 1px solid #e6ecef;
   border-radius: 10px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 16px;
+  gap: 14px 18px;
 }
 
 .export-conditions > strong {
@@ -2532,170 +2569,1229 @@ a {
   }
 }
 
-
 /* =========================================
-   25. EXPORT SHIPMENT LIST - SPACING FIX
-   Scoped to the shipment list in Export.jsx
+   THEME TOGGLE BUTTON
 ========================================= */
 
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  transition: background 0.2s, border-color 0.2s, color 0.2s;
+}
+
+.theme-toggle-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+/* =========================================
+   DARK THEME (OPTIONAL)
+========================================= */
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --primary: #14b8a6;
+  --primary-dark: #0d9488;
+  --primary-light: rgba(20, 184, 166, 0.14);
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --border: #273449;
+  --surface: #131c2e;
+  --background: #0b1220;
+
+  color: var(--text);
+  background: var(--background);
+}
+
+[data-theme="dark"] body,
+[data-theme="dark"] .app-shell,
+[data-theme="dark"] .main-area,
+[data-theme="dark"] .page-container,
+[data-theme="dark"] .dashboard-page,
+[data-theme="dark"] .export-page,
+[data-theme="dark"] .company-setup-page,
+[data-theme="dark"] .order-page,
+[data-theme="dark"] .pre-shipment-page,
+[data-theme="dark"] .customs-page,
+[data-theme="dark"] .transport-page,
+[data-theme="dark"] .payment-closing-container,
+[data-theme="dark"] .clients-page,
+[data-theme="dark"] .import-page {
+  background: #0b1220;
+  color: #e2e8f0;
+}
+
+[data-theme="dark"] .sidebar,
+[data-theme="dark"] .topbar,
+[data-theme="dark"] .app-footer {
+  background: #101827;
+  border-color: #273449;
+  color: #e2e8f0;
+}
+
+[data-theme="dark"] .topbar-title,
+[data-theme="dark"] .brand-name strong,
+[data-theme="dark"] .profile-details strong,
+[data-theme="dark"] .topbar-user strong,
+[data-theme="dark"] h1,
+[data-theme="dark"] h2,
+[data-theme="dark"] h3,
+[data-theme="dark"] h4,
+[data-theme="dark"] strong {
+  color: #f1f5f9;
+}
+
+[data-theme="dark"] .nav-item,
+[data-theme="dark"] .export-nav-title,
+[data-theme="dark"] .export-submenu-item {
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .nav-item:hover,
+[data-theme="dark"] .export-nav-main:hover,
+[data-theme="dark"] .export-submenu-item:hover {
+  background: #1e293b;
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .nav-active,
+[data-theme="dark"] .export-submenu-active {
+  background: rgba(20, 184, 166, 0.16);
+  color: #2dd4bf;
+}
+
+[data-theme="dark"] .global-search,
+[data-theme="dark"] .export-search {
+  background: #182234;
+  border-color: #273449;
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .global-search input,
+[data-theme="dark"] .export-search input {
+  background: transparent;
+  color: #f1f5f9;
+}
+
+[data-theme="dark"] .global-search kbd {
+  background: #0f172a;
+  border-color: #334155;
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .panel,
+[data-theme="dark"] .stat-card,
+[data-theme="dark"] .placeholder-card,
+[data-theme="dark"] .quick-action,
+[data-theme="dark"] .export-stat-card,
+[data-theme="dark"] .export-stage-card,
+[data-theme="dark"] .export-list-panel,
+[data-theme="dark"] .export-modal,
+[data-theme="dark"] .company-form-section,
+[data-theme="dark"] .order-form-summary,
+[data-theme="dark"] .order-form-section,
+[data-theme="dark"] .order-form-tab,
+[data-theme="dark"] .pre-sidebar,
+[data-theme="dark"] .pre-form-card,
+[data-theme="dark"] .pre-product-line-card,
+[data-theme="dark"] .pre-document-tab,
+[data-theme="dark"] .customs-sidebar,
+[data-theme="dark"] .customs-form-card,
+[data-theme="dark"] .customs-product-card,
+[data-theme="dark"] .customs-document-tab,
+[data-theme="dark"] .customs-upload-panel,
+[data-theme="dark"] .customs-confirm-panel,
+[data-theme="dark"] .shipment-overview-card,
+[data-theme="dark"] .transport-sidebar,
+[data-theme="dark"] .transport-form-card,
+[data-theme="dark"] .transport-container-section,
+[data-theme="dark"] .transport-container-card,
+[data-theme="dark"] .transport-document-tab,
+[data-theme="dark"] .transport-attachment-section,
+[data-theme="dark"] .payment-shipment-summary,
+[data-theme="dark"] .payment-progress-card,
+[data-theme="dark"] .payment-sidebar,
+[data-theme="dark"] .payment-main-panel,
+[data-theme="dark"] .payment-finish-card,
+[data-theme="dark"] .payment-document-item,
+[data-theme="dark"] .payment-form-section,
+[data-theme="dark"] .clients-card,
+[data-theme="dark"] .clients-panel,
+[data-theme="dark"] .clients-modal {
+  background: #131c2e;
+  border-color: #273449;
+  color: #e2e8f0;
+  box-shadow: none;
+}
+
+[data-theme="dark"] .export-table th,
+[data-theme="dark"] .payment-table th,
+[data-theme="dark"] table th {
+  background: #182234;
+  color: #94a3b8;
+  border-color: #273449;
+}
+
+[data-theme="dark"] .export-table td,
+[data-theme="dark"] .payment-table td,
+[data-theme="dark"] table td,
+[data-theme="dark"] tr {
+  border-color: #1f2b3f;
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .export-table tbody tr:hover,
+[data-theme="dark"] .payment-table tbody tr:hover {
+  background: #1a263b;
+}
+
+[data-theme="dark"] input,
+[data-theme="dark"] select,
+[data-theme="dark"] textarea {
+  background: #0f172a;
+  border-color: #334155;
+  color: #f1f5f9;
+}
+
+[data-theme="dark"] input::placeholder,
+[data-theme="dark"] textarea::placeholder {
+  color: #64748b;
+}
+
+[data-theme="dark"] input[readonly] {
+  background: #182234;
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] label,
+[data-theme="dark"] .page-subtitle,
+[data-theme="dark"] .stat-label,
+[data-theme="dark"] .stat-description,
+[data-theme="dark"] .workspace-label,
+[data-theme="dark"] .breadcrumb,
+[data-theme="dark"] p,
+[data-theme="dark"] small {
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .outline-button,
+[data-theme="dark"] .select-button,
+[data-theme="dark"] .export-outline-btn,
+[data-theme="dark"] .export-view-btn,
+[data-theme="dark"] .company-cancel-button,
+[data-theme="dark"] .order-navigation-btn.secondary,
+[data-theme="dark"] .pre-nav-btn,
+[data-theme="dark"] .pre-autofill-btn,
+[data-theme="dark"] .customs-nav-btn,
+[data-theme="dark"] .customs-secondary-btn,
+[data-theme="dark"] .transport-nav-btn,
+[data-theme="dark"] .transport-secondary-btn,
+[data-theme="dark"] .payment-secondary-btn,
+[data-theme="dark"] .payment-back-btn,
+[data-theme="dark"] .topbar-icon,
+[data-theme="dark"] .theme-toggle-btn {
+  background: #182234;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+[data-theme="dark"] .outline-button:hover,
+[data-theme="dark"] .select-button:hover,
+[data-theme="dark"] .export-outline-btn:hover,
+[data-theme="dark"] .export-view-btn:hover,
+[data-theme="dark"] .theme-toggle-btn:hover {
+  border-color: #14b8a6;
+  color: #2dd4bf;
+}
+
+[data-theme="dark"] .order-form-tab.active,
+[data-theme="dark"] .pre-document-tab.active,
+[data-theme="dark"] .customs-document-tab.active,
+[data-theme="dark"] .transport-document-tab.active,
+[data-theme="dark"] .payment-document-item.active,
+[data-theme="dark"] .transport-tabs button.active {
+  background: rgba(20, 184, 166, 0.16);
+  border-color: #14b8a6;
+  color: #2dd4bf;
+}
+
+[data-theme="dark"] .pre-invoice-total,
+[data-theme="dark"] .pre-workflow-note,
+[data-theme="dark"] .customs-info-note,
+[data-theme="dark"] .transport-instruction-note,
+[data-theme="dark"] .payment-info-note,
+[data-theme="dark"] .payment-linked-record,
+[data-theme="dark"] .export-conditions {
+  background: #182234;
+  border-color: #273449;
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .export-stage-selector,
+[data-theme="dark"] .export-shipment-bar {
+  background: #131c2e;
+  border-color: #273449;
+}
+
+/* Override inline white shipment bar in Export.jsx while in dark mode */
+[data-theme="dark"] div[style*="background: rgb(255, 255, 255)"],
+[data-theme="dark"] div[style*="background: #ffffff"] {
+  background: #131c2e !important;
+  border-color: #273449 !important;
+  color: #e2e8f0 !important;
+}
+
+[data-theme="dark"] .payment-upload-box {
+  background: #0f172a;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .export-modal-backdrop {
+  background: rgba(2, 6, 23, 0.72);
+}
+
+[data-theme="dark"] .export-modal-heading button,
+[data-theme="dark"] .export-modal-header button {
+  background: #182234;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .export-modal-heading button:hover,
+[data-theme="dark"] .export-modal-header button:hover {
+  background: #1e293b;
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .export-form-section h3,
+[data-theme="dark"] .export-conditions > strong {
+  color: #f1f5f9;
+}
+
+[data-theme="dark"] .export-form-grid label,
+[data-theme="dark"] .export-conditions label {
+  color: #cbd5e1;
+}
+
+/* Import module dark theme support */
+[data-theme="dark"] .import-company-page,
+[data-theme="dark"] .import-orders-page,
+[data-theme="dark"] .import-pre-page,
+[data-theme="dark"] .import-customs-page,
+[data-theme="dark"] .import-transport-page {
+  background: #0b1220;
+  color: #e2e8f0;
+}
+
+[data-theme="dark"] .import-company-section,
+[data-theme="dark"] .import-orders-sidebar,
+[data-theme="dark"] .import-orders-form-card,
+[data-theme="dark"] .import-pre-sidebar,
+[data-theme="dark"] .import-pre-form-card,
+[data-theme="dark"] .import-customs-sidebar,
+[data-theme="dark"] .import-customs-form-card,
+[data-theme="dark"] .import-transport-sidebar,
+[data-theme="dark"] .import-transport-form-card,
+[data-theme="dark"] .export-stage-detail-card,
+[data-theme="dark"] .export-table-section {
+  background: #131c2e;
+  border-color: #273449;
+  color: #e2e8f0;
+}
+
+[data-theme="dark"] .import-orders-tab,
+[data-theme="dark"] .import-pre-tab,
+[data-theme="dark"] .import-customs-tab,
+[data-theme="dark"] .import-transport-nav-item {
+  background: transparent;
+  border-color: #273449;
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .import-orders-tab.active,
+[data-theme="dark"] .import-pre-tab.active,
+[data-theme="dark"] .import-customs-tab.active,
+[data-theme="dark"] .import-transport-nav-item.active {
+  background: rgba(20, 184, 166, 0.16);
+  border-color: #14b8a6;
+  color: #2dd4bf;
+}
+
+[data-theme="dark"] .import-orders-nav-btn:not(.next),
+[data-theme="dark"] .import-pre-nav-btn:not(.next),
+[data-theme="dark"] .import-customs-nav-btn:not(.next),
+[data-theme="dark"] .import-transport-secondary-btn,
+[data-theme="dark"] .import-company-back {
+  background: #182234;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+[data-theme="dark"] .export-shipment-summary,
+[data-theme="dark"] .export-select {
+  background: #182234;
+  border-color: #273449;
+  color: #e2e8f0;
+}
+
+/* Consistent comfortable spacing for Export form grids */
+.pre-fields-grid,
+.customs-fields-grid,
+.transport-fields-grid,
+.payment-form-grid {
+  gap: 16px 20px;
+}
+
+.pre-field textarea,
+.customs-field textarea,
+.transport-field textarea {
+  min-height: 76px;
+}
+
+.pre-invoice-total {
+  margin-top: 16px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* =========================================
+   POLISH 1: COLOR-CODED STATUS PILLS
+========================================= */
+
+.export-status.status-completed,
+.payment-mini-status.is-done {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.export-status.status-progress {
+  background: #e6f7f5;
+  color: #0f766e;
+  border: 1px solid #99f6e4;
+}
+
+.export-status.status-pending,
+.payment-mini-status.is-pending {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
+.payment-mini-status.is-uploaded {
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fcd34d;
+}
+
+[data-theme="dark"] .export-status.status-completed,
+[data-theme="dark"] .payment-mini-status.is-done {
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.35);
+}
+
+[data-theme="dark"] .export-status.status-progress {
+  background: rgba(20, 184, 166, 0.16);
+  color: #2dd4bf;
+  border-color: rgba(45, 212, 191, 0.35);
+}
+
+[data-theme="dark"] .export-status.status-pending,
+[data-theme="dark"] .payment-mini-status.is-pending {
+  background: #1e293b;
+  color: #cbd5e1;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .payment-mini-status.is-uploaded {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.35);
+}
+
+/* =========================================
+   POLISH 2: DARK-MODE INLINE ALERT BANNERS
+========================================= */
+
+[data-theme="dark"] div[style*="background: rgb(255, 251, 235)"],
+[data-theme="dark"] div[style*="background: #fffbeb"] {
+  background: rgba(245, 158, 11, 0.14) !important;
+  border-color: rgba(245, 158, 11, 0.45) !important;
+  color: #fde68a !important;
+}
+
+[data-theme="dark"] div[style*="background: rgb(255, 251, 235)"] strong,
+[data-theme="dark"] div[style*="background: #fffbeb"] strong,
+[data-theme="dark"] div[style*="background: rgb(255, 251, 235)"] li,
+[data-theme="dark"] div[style*="background: #fffbeb"] li {
+  color: #fde68a !important;
+}
+
+[data-theme="dark"] div[style*="background: rgb(236, 253, 245)"],
+[data-theme="dark"] div[style*="background: #ecfdf5"] {
+  background: rgba(16, 185, 129, 0.14) !important;
+  border-color: rgba(16, 185, 129, 0.45) !important;
+  color: #6ee7b7 !important;
+}
+
+/* QA fixes: vertical select centering & table cell spacing */
+select {
+  line-height: normal;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.export-table td strong + small {
+  display: block;
+  margin-top: 3px;
+}
+
 .export-list-panel {
-  padding: 0;
-  margin-top: 0;
-  margin-bottom: 25px;
+  padding: 20px 24px;
 }
 
-/* Give the section title a consistent inset */
-.export-list-panel > .export-section-heading {
-  padding: 20px 22px 0;
-  margin: 0 0 14px;
-  align-items: flex-start;
-}
-
-.export-list-panel > .export-section-heading h2 {
-  margin: 0;
-  line-height: 1.4;
-}
-
-.export-list-panel > .export-section-heading p {
-  margin-top: 5px;
-  line-height: 1.5;
-}
-
-/* Search and result count are siblings in Export.jsx */
-.export-list-panel > .export-toolbar {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-  padding: 0 22px 14px;
-  margin: 0;
+/* Prevent right-edge clipping in stage card grid layouts */
+.pre-layout > *,
+.customs-layout > *,
+.transport-layout > *,
+.payment-content > *,
+.pre-form-card,
+.customs-form-card,
+.transport-form-card,
+.payment-main-panel {
   min-width: 0;
-}
-
-.export-list-panel .export-toolbar .export-search {
-  width: 100%;
-  max-width: none;
-  min-width: 0;
-  height: 38px;
-  min-height: 38px;
-  padding: 0 11px;
-  gap: 9px;
-  border-radius: 7px;
-}
-
-.export-list-panel .export-toolbar .export-search input {
-  width: 100%;
-  min-width: 0;
-  font-size: 11px;
-  line-height: 1.4;
-}
-
-.export-list-panel .export-result-count {
-  display: block;
-  margin: 0;
-  padding: 0;
-  color: #74848a;
-  font-size: 10px;
-  line-height: 1.5;
-}
-
-/* Keep the table independent from the search area */
-.export-list-panel > .export-table-wrap {
-  display: block;
-  width: 100%;
   max-width: 100%;
-  margin: 0;
-  padding: 0 0 5px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: thin;
-  scrollbar-color: #aebbbd transparent;
+  box-sizing: border-box;
 }
 
-.export-list-panel .export-table {
-  width: 100%;
-  min-width: 900px;
-  margin: 0;
-  border-collapse: collapse;
-  table-layout: auto;
+.customs-leo-note,
+.customs-form-actions,
+.customs-confirm-panel,
+.pre-form-actions,
+.transport-form-actions,
+.payment-form-actions {
+  flex-wrap: wrap;
 }
 
-.export-list-panel .export-table th {
+/* =========================================
+   DEMO UI THEME (LIGHT) — MATCHES REFERENCE
+   Deep petrol teal #0c5058 + soft slate neutrals
+   + crisp Inter typography across ALL pages
+========================================= */
+
+:root:not([data-theme="dark"]) body,
+:root:not([data-theme="dark"]) .app-shell,
+:root:not([data-theme="dark"]) .main-area,
+:root:not([data-theme="dark"]) .page-container,
+:root:not([data-theme="dark"]) .dashboard-page,
+:root:not([data-theme="dark"]) .export-page,
+:root:not([data-theme="dark"]) .company-setup-page,
+:root:not([data-theme="dark"]) .order-page,
+:root:not([data-theme="dark"]) .pre-shipment-page,
+:root:not([data-theme="dark"]) .customs-page,
+:root:not([data-theme="dark"]) .transport-page,
+:root:not([data-theme="dark"]) .payment-closing-container,
+:root:not([data-theme="dark"]) .import-company-page,
+:root:not([data-theme="dark"]) .import-orders-page,
+:root:not([data-theme="dark"]) .import-pre-page,
+:root:not([data-theme="dark"]) .import-customs-page,
+:root:not([data-theme="dark"]) .import-transport-page,
+:root:not([data-theme="dark"]) .clients-page {
+  background: #f4f7f8;
+  color: #111e24;
+}
+
+/* Sidebar & Topbar */
+:root:not([data-theme="dark"]) .sidebar,
+:root:not([data-theme="dark"]) .topbar,
+:root:not([data-theme="dark"]) .app-footer {
+  background: #ffffff;
+  border-color: #e1e7ea;
+}
+
+:root:not([data-theme="dark"]) .brand-logo {
+  background: #0c5058;
+  color: #ffffff;
+  border-radius: 10px;
+}
+
+:root:not([data-theme="dark"]) .brand-name strong {
+  color: #111e24;
+  font-size: 16.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+:root:not([data-theme="dark"]) .nav-item,
+:root:not([data-theme="dark"]) .export-nav-title,
+:root:not([data-theme="dark"]) .export-submenu-item {
+  color: #324650;
+  font-size: 13.5px;
+  font-weight: 500;
+  border-radius: 8px;
+}
+
+:root:not([data-theme="dark"]) .nav-item:hover,
+:root:not([data-theme="dark"]) .export-nav-main:hover,
+:root:not([data-theme="dark"]) .export-submenu-item:hover {
+  background: #f3f6f7;
+  color: #111e24;
+}
+
+:root:not([data-theme="dark"]) .nav-active,
+:root:not([data-theme="dark"]) .export-submenu-active {
+  background: #e4f1f2;
+  color: #0c5058;
+  font-weight: 600;
+}
+
+:root:not([data-theme="dark"]) .global-search,
+:root:not([data-theme="dark"]) .export-search {
+  background: #f3f6f7;
+  border: 1px solid #e1e7ea;
+  border-radius: 999px;
+}
+
+:root:not([data-theme="dark"]) .topbar-icon i {
+  background: #d9532f;
+}
+
+/* Global Typography Hierarchy */
+:root:not([data-theme="dark"]) h1,
+:root:not([data-theme="dark"]) .page-heading h1,
+:root:not([data-theme="dark"]) .export-page-header h1,
+:root:not([data-theme="dark"]) .export-header h1 {
+  color: #111e24;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+  line-height: 1.25;
+}
+
+:root:not([data-theme="dark"]) h2,
+:root:not([data-theme="dark"]) .section-heading h2,
+:root:not([data-theme="dark"]) .panel-heading h2 {
+  color: #111e24;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+:root:not([data-theme="dark"]) h3,
+:root:not([data-theme="dark"]) h4 {
+  color: #111e24;
+  font-weight: 650;
+}
+
+:root:not([data-theme="dark"]) p,
+:root:not([data-theme="dark"]) .page-subtitle,
+:root:not([data-theme="dark"]) .stat-description,
+:root:not([data-theme="dark"]) .breadcrumb {
+  color: #5f727b;
+}
+
+/* Cards & Panels — Crisp flat hairline style */
+:root:not([data-theme="dark"]) .panel,
+:root:not([data-theme="dark"]) .stat-card,
+:root:not([data-theme="dark"]) .export-stat-card,
+:root:not([data-theme="dark"]) .export-stage-card,
+:root:not([data-theme="dark"]) .export-list-panel,
+:root:not([data-theme="dark"]) .export-table-section,
+:root:not([data-theme="dark"]) .export-stage-detail-card,
+:root:not([data-theme="dark"]) .company-form-section,
+:root:not([data-theme="dark"]) .order-form-section,
+:root:not([data-theme="dark"]) .order-form-summary,
+:root:not([data-theme="dark"]) .pre-sidebar,
+:root:not([data-theme="dark"]) .pre-form-card,
+:root:not([data-theme="dark"]) .customs-sidebar,
+:root:not([data-theme="dark"]) .customs-form-card,
+:root:not([data-theme="dark"]) .shipment-overview-card,
+:root:not([data-theme="dark"]) .transport-sidebar,
+:root:not([data-theme="dark"]) .transport-form-card,
+:root:not([data-theme="dark"]) .payment-shipment-summary,
+:root:not([data-theme="dark"]) .payment-progress-card,
+:root:not([data-theme="dark"]) .payment-sidebar,
+:root:not([data-theme="dark"]) .payment-main-panel,
+:root:not([data-theme="dark"]) .payment-finish-card,
+:root:not([data-theme="dark"]) .import-company-section,
+:root:not([data-theme="dark"]) .import-orders-sidebar,
+:root:not([data-theme="dark"]) .import-orders-form-card,
+:root:not([data-theme="dark"]) .import-pre-sidebar,
+:root:not([data-theme="dark"]) .import-pre-form-card,
+:root:not([data-theme="dark"]) .import-customs-sidebar,
+:root:not([data-theme="dark"]) .import-customs-form-card,
+:root:not([data-theme="dark"]) .import-transport-sidebar,
+:root:not([data-theme="dark"]) .import-transport-form-card {
+  background: #ffffff;
+  border: 1px solid #e1e7ea;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(17, 30, 36, 0.03);
+}
+
+/* Primary Buttons — Deep Petrol Teal */
+:root:not([data-theme="dark"]) .primary-button,
+:root:not([data-theme="dark"]) .export-primary-btn,
+:root:not([data-theme="dark"]) .company-save-button,
+:root:not([data-theme="dark"]) .order-save-button,
+:root:not([data-theme="dark"]) .order-navigation-btn.primary,
+:root:not([data-theme="dark"]) .pre-save-btn,
+:root:not([data-theme="dark"]) .pre-next-btn,
+:root:not([data-theme="dark"]) .customs-primary-btn,
+:root:not([data-theme="dark"]) .customs-next-btn,
+:root:not([data-theme="dark"]) .transport-save-btn,
+:root:not([data-theme="dark"]) .transport-next-btn,
+:root:not([data-theme="dark"]) .payment-primary-btn,
+:root:not([data-theme="dark"]) .payment-finish-btn,
+:root:not([data-theme="dark"]) .import-company-save,
+:root:not([data-theme="dark"]) .import-company-next,
+:root:not([data-theme="dark"]) .import-orders-save,
+:root:not([data-theme="dark"]) .import-orders-nav-btn.next,
+:root:not([data-theme="dark"]) .import-pre-save,
+:root:not([data-theme="dark"]) .import-pre-nav-btn.next,
+:root:not([data-theme="dark"]) .import-customs-save,
+:root:not([data-theme="dark"]) .import-customs-nav-btn.next,
+:root:not([data-theme="dark"]) .import-transport-save-btn,
+:root:not([data-theme="dark"]) .import-transport-next-btn {
+  background: #0c5058;
+  border-color: #0c5058;
+  color: #ffffff;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 13.5px;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+:root:not([data-theme="dark"]) .primary-button:hover,
+:root:not([data-theme="dark"]) .export-primary-btn:hover,
+:root:not([data-theme="dark"]) .company-save-button:hover,
+:root:not([data-theme="dark"]) .order-save-button:hover,
+:root:not([data-theme="dark"]) .pre-save-btn:hover,
+:root:not([data-theme="dark"]) .customs-primary-btn:hover,
+:root:not([data-theme="dark"]) .transport-save-btn:hover,
+:root:not([data-theme="dark"]) .payment-primary-btn:hover,
+:root:not([data-theme="dark"]) .payment-finish-btn:hover {
+  background: #093f46;
+  border-color: #093f46;
+}
+
+/* Active checklist tabs — Soft Petrol Teal Wash */
+:root:not([data-theme="dark"]) .order-form-tab.active,
+:root:not([data-theme="dark"]) .pre-document-tab.active,
+:root:not([data-theme="dark"]) .customs-document-tab.active,
+:root:not([data-theme="dark"]) .transport-document-tab.active,
+:root:not([data-theme="dark"]) .payment-document-item.active,
+:root:not([data-theme="dark"]) .import-orders-tab.active,
+:root:not([data-theme="dark"]) .import-pre-tab.active,
+:root:not([data-theme="dark"]) .import-customs-tab.active,
+:root:not([data-theme="dark"]) .import-transport-nav-item.active,
+:root:not([data-theme="dark"]) .transport-tabs button.active {
+  background: #e4f1f2;
+  border-color: #c9e0e2;
+  color: #0c5058;
+}
+
+/* Inputs, Selects & Textareas */
+:root:not([data-theme="dark"]) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+:root:not([data-theme="dark"]) select,
+:root:not([data-theme="dark"]) textarea {
+  border-color: #d5dfe3;
+  border-radius: 8px;
+  color: #111e24;
+  font-size: 13.5px;
+}
+
+:root:not([data-theme="dark"]) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
+:root:not([data-theme="dark"]) select:focus,
+:root:not([data-theme="dark"]) textarea:focus {
+  border-color: #0c5058;
+  box-shadow: 0 0 0 3px rgba(12, 80, 88, 0.14);
+}
+
+/* Inset summary / note panels */
+:root:not([data-theme="dark"]) .pre-invoice-total,
+:root:not([data-theme="dark"]) .pre-workflow-note,
+:root:not([data-theme="dark"]) .customs-info-note,
+:root:not([data-theme="dark"]) .customs-leo-note,
+:root:not([data-theme="dark"]) .transport-instruction-note,
+:root:not([data-theme="dark"]) .payment-info-note,
+:root:not([data-theme="dark"]) .payment-linked-record,
+:root:not([data-theme="dark"]) .export-conditions,
+:root:not([data-theme="dark"]) .export-shipment-summary {
+  background: #f3f6f7;
+  border-color: #e1e7ea;
+  border-radius: 10px;
+  color: #263942;
+}
+
+/* Progress Bars & Eyebrows */
+:root:not([data-theme="dark"]) .pre-progress-track > span,
+:root:not([data-theme="dark"]) .customs-progress-track > span,
+:root:not([data-theme="dark"]) .transport-progress-track > span,
+:root:not([data-theme="dark"]) .payment-progress-fill,
+:root:not([data-theme="dark"]) .export-progress > span,
+:root:not([data-theme="dark"]) .import-orders-progress-track > span,
+:root:not([data-theme="dark"]) .import-pre-progress-track > span,
+:root:not([data-theme="dark"]) .import-customs-progress-track > span,
+:root:not([data-theme="dark"]) .import-transport-progress-fill {
+  background: #0c5058;
+}
+
+:root:not([data-theme="dark"]) .pre-eyebrow,
+:root:not([data-theme="dark"]) .order-eyebrow,
+:root:not([data-theme="dark"]) .customs-eyebrow,
+:root:not([data-theme="dark"]) .transport-eyebrow,
+:root:not([data-theme="dark"]) .export-eyebrow,
+:root:not([data-theme="dark"]) .import-company-eyebrow,
+:root:not([data-theme="dark"]) .import-orders-eyebrow,
+:root:not([data-theme="dark"]) .import-pre-eyebrow,
+:root:not([data-theme="dark"]) .import-customs-eyebrow {
+  color: #0c5058;
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+}
+
+/* Tables — Crisp headers & generous row spacing */
+:root:not([data-theme="dark"]) .export-table th,
+:root:not([data-theme="dark"]) .payment-table th {
+  background: #f3f6f7;
+  color: #5f727b;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  border-color: #e1e7ea;
+}
+
+:root:not([data-theme="dark"]) .export-table td,
+:root:not([data-theme="dark"]) .payment-table td {
+  color: #263942;
+  font-size: 13.5px;
+  border-color: #edf1f3;
+}
+
+/* Welcome banner — matches deep petrol teal aesthetic */
+:root:not([data-theme="dark"]) .welcome-banner {
+  background: linear-gradient(135deg, #0c5058 0%, #11626c 100%);
+  border-radius: 14px;
+}
+
+/* Pill styling on topbar actions */
+:root:not([data-theme="dark"]) .theme-toggle-btn {
+  border-radius: 999px;
+  border-color: #d5dfe3;
+  color: #263942;
+}
+
+:root:not([data-theme="dark"]) .theme-toggle-btn:hover {
+  border-color: #0c5058;
+  color: #0c5058;
+}
+
+/* =========================================
+   COMPACT BUSINESS-APP SPACING
+   Tighter, balanced rhythm across sections & fields
+========================================= */
+
+.page-container {
+  padding: 20px 24px;
+}
+
+.export-page,
+.company-setup-page,
+.order-page,
+.pre-shipment-page,
+.customs-page,
+.transport-page,
+.payment-closing-container,
+.import-company-page,
+.import-orders-page,
+.import-pre-page,
+.import-customs-page,
+.import-transport-page {
+  padding: 16px 18px;
+  min-height: auto;
+}
+
+/* Headers & section spacing */
+.page-heading,
+.export-header,
+.export-page-header,
+.company-setup-header,
+.order-form-header,
+.pre-shipment-header,
+.customs-header,
+.transport-header,
+.payment-header,
+.import-company-header,
+.import-orders-header,
+.import-pre-header,
+.import-customs-header,
+.import-transport-header {
+  margin-bottom: 14px;
+}
+
+.section-heading,
+.export-section-heading,
+.export-workflow,
+.export-stat-grid,
+.export-stats-grid,
+.stats-grid,
+.dashboard-content-grid,
+.dashboard-bottom-grid,
+.order-form-summary,
+.payment-shipment-summary,
+.payment-progress-card,
+.pre-progress-track,
+.import-transport-progress {
+  margin-bottom: 14px;
+  gap: 14px;
+}
+
+/* Card & section padding */
+.panel,
+.stat-card,
+.export-stat-card,
+.export-list-panel,
+.export-table-section,
+.export-stage-detail-card,
+.company-form-section,
+.order-form-section,
+.pre-form-card,
+.customs-form-card,
+.transport-form-card,
+.payment-main-panel,
+.payment-finish-card,
+.payment-form-section,
+.import-company-section,
+.import-orders-form-card,
+.import-pre-form-card,
+.import-customs-form-card,
+.import-transport-form-card {
+  padding: 16px 18px;
+  margin-bottom: 14px;
+}
+
+.pre-sidebar,
+.customs-sidebar,
+.transport-sidebar,
+.payment-sidebar,
+.import-orders-sidebar,
+.import-pre-sidebar,
+.import-customs-sidebar,
+.import-transport-sidebar {
+  padding: 12px;
+}
+
+.pre-layout,
+.customs-layout,
+.transport-layout,
+.payment-content,
+.import-orders-layout,
+.import-pre-layout,
+.import-customs-layout,
+.import-transport-layout {
+  gap: 14px;
+}
+
+/* Form grids & field spacing */
+.export-form-grid,
+.company-form-grid,
+.order-form-grid,
+.pre-fields-grid,
+.customs-fields-grid,
+.transport-fields-grid,
+.payment-form-grid,
+.import-company-fields,
+.import-orders-fields,
+.import-pre-fields,
+.import-customs-fields,
+.import-transport-fields {
+  gap: 10px 14px;
+}
+
+.export-form-grid label,
+.company-form-field,
+.order-form-field,
+.pre-field,
+.customs-field,
+.transport-field,
+.payment-form-group,
+.import-company-field,
+.import-orders-field,
+.import-pre-field,
+.import-customs-field,
+.import-transport-field {
+  gap: 4px;
+}
+
+.export-form-grid input,
+.export-form-grid select,
+.company-form-field input,
+.company-form-field select,
+.order-form-field input,
+.order-form-field select,
+.pre-field input,
+.pre-field select,
+.customs-field input,
+.customs-field select,
+.transport-field input,
+.transport-field select,
+.payment-form-group input,
+.payment-form-group select,
+.import-company-field input,
+.import-company-field select,
+.import-orders-field input,
+.import-orders-field select,
+.import-pre-field input,
+.import-pre-field select,
+.import-customs-field input,
+.import-customs-field select,
+.import-transport-field input,
+.import-transport-field select {
+  height: 36px;
+  padding: 0 10px;
+}
+
+.pre-field textarea,
+.customs-field textarea,
+.transport-field textarea,
+.order-form-field textarea,
+.payment-wide-textarea {
+  min-height: 62px;
+  padding: 8px 10px;
+}
+
+/* Modal spacing */
+.export-modal {
+  padding: 20px 22px;
+}
+
+.export-modal-header,
+.export-modal-heading {
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+}
+
+.export-form-section {
+  margin-top: 14px;
+  margin-bottom: 10px;
+  padding-top: 12px;
+}
+
+.export-conditions {
+  margin-top: 14px;
   padding: 12px 14px;
-  line-height: 1.45;
-  vertical-align: middle;
-  font-size: 9px;
+  gap: 8px 14px;
 }
 
-.export-list-panel .export-table td {
-  padding: 13px 14px;
-  line-height: 1.45;
-  vertical-align: middle;
-  font-size: 10px;
+.export-modal-footer {
+  margin-top: 16px;
+  padding-top: 12px;
 }
 
-.export-list-panel .export-table td strong,
-.export-list-panel .export-table td small {
+/* Form headings, notes & action rows */
+.pre-form-heading,
+.customs-form-heading,
+.transport-form-heading,
+.order-form-section-heading,
+.payment-form-heading,
+.company-form-section-heading,
+.import-company-section-heading,
+.import-orders-form-heading,
+.import-pre-form-heading,
+.import-customs-form-heading,
+.import-transport-form-heading {
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+}
+
+.pre-form-actions,
+.customs-form-actions,
+.transport-form-actions,
+.order-form-footer,
+.payment-form-actions,
+.company-form-footer,
+.import-company-actions,
+.import-orders-form-actions,
+.import-pre-form-actions,
+.import-customs-form-actions,
+.import-transport-form-actions {
+  margin-top: 14px;
+  padding-top: 12px;
+}
+
+.pre-product-line-card,
+.customs-product-card,
+.transport-container-card,
+.transport-container-section {
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.pre-workflow-note,
+.customs-info-note,
+.customs-leo-note,
+.transport-instruction-note,
+.payment-info-note {
+  padding: 9px 12px;
+  margin-bottom: 10px;
+}
+
+.export-table th,
+.export-table td,
+.payment-table th,
+.payment-table td {
+  padding: 9px 12px;
+}
+
+/* Balanced 1fr layouts + sticky document checklist */
+.pre-layout,
+.customs-layout,
+.transport-layout,
+.payment-content,
+.import-orders-layout,
+.import-pre-layout,
+.import-customs-layout,
+.import-transport-layout {
+  grid-template-columns: 240px minmax(0, 1fr);
+  align-items: start;
+}
+
+.pre-sidebar,
+.customs-sidebar,
+.transport-sidebar,
+.payment-sidebar,
+.import-orders-sidebar,
+.import-pre-sidebar,
+.import-customs-sidebar,
+.import-transport-sidebar {
+  position: sticky;
+  top: 74px;
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
+}
+
+/* Subtle slim scrollbars */
+.pre-sidebar::-webkit-scrollbar,
+.customs-sidebar::-webkit-scrollbar,
+.transport-sidebar::-webkit-scrollbar,
+.payment-sidebar::-webkit-scrollbar,
+.export-modal::-webkit-scrollbar {
+  width: 6px;
+}
+
+.pre-sidebar::-webkit-scrollbar-thumb,
+.customs-sidebar::-webkit-scrollbar-thumb,
+.transport-sidebar::-webkit-scrollbar-thumb,
+.payment-sidebar::-webkit-scrollbar-thumb,
+.export-modal::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+
+[data-theme="dark"] .pre-sidebar::-webkit-scrollbar-thumb,
+[data-theme="dark"] .customs-sidebar::-webkit-scrollbar-thumb,
+[data-theme="dark"] .transport-sidebar::-webkit-scrollbar-thumb,
+[data-theme="dark"] .payment-sidebar::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+
+/* "Already on record" summary strip (matches reference UI) */
+.record-summary-strip {
+  background: #f3f6f7;
+  border: 1px solid #e1e7ea;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+
+.record-summary-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #111e24;
+  margin-bottom: 8px;
+}
+
+.record-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 14px;
+}
+
+.record-summary-grid span {
   display: block;
+  font-size: 11px;
+  color: #5f727b;
+  margin-bottom: 1px;
 }
 
-.export-list-panel .export-table td strong {
-  line-height: 1.45;
+.record-summary-grid strong {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #111e24;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.export-list-panel .export-table td small {
-  margin-top: 4px;
-  color: #8a989c;
-  font-size: 9px;
-  line-height: 1.4;
+[data-theme="dark"] .record-summary-strip {
+  background: #182234;
+  border-color: #273449;
 }
 
-.export-list-panel .export-table tbody tr {
-  transition: background-color 0.18s ease;
+[data-theme="dark"] .record-summary-title,
+[data-theme="dark"] .record-summary-grid strong {
+  color: #f1f5f9;
 }
 
-.export-list-panel .export-table tbody tr:hover {
-  background: #f8fbfb;
+[data-theme="dark"] .record-summary-grid span {
+  color: #94a3b8;
 }
 
-.export-list-panel .export-table .export-empty {
-  padding: 24px 16px;
-  text-align: center;
-}
-
-@media (max-width: 600px) {
-  .export-list-panel > .export-section-heading {
-    padding: 17px 15px 0;
-    margin-bottom: 12px;
+@media (max-width: 960px) {
+  .pre-layout,
+  .customs-layout,
+  .transport-layout,
+  .payment-content,
+  .import-orders-layout,
+  .import-pre-layout,
+  .import-customs-layout,
+  .import-transport-layout {
+    grid-template-columns: 1fr;
   }
 
-  .export-list-panel > .export-toolbar {
-    gap: 7px;
-    padding: 0 15px 12px;
+  .pre-sidebar,
+  .customs-sidebar,
+  .transport-sidebar,
+  .payment-sidebar {
+    position: static;
+    max-height: none;
   }
 
-  .export-list-panel .export-table {
-    min-width: 900px;
-  }
-
-  .export-list-panel .export-table th {
-    padding: 11px 12px;
-  }
-
-  .export-list-panel .export-table td {
-    padding: 12px;
+  .record-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 360px) {
-  .export-list-panel > .export-section-heading {
-    padding-left: 12px;
-    padding-right: 12px;
-  }
-
-  .export-list-panel > .export-toolbar {
-    padding-left: 12px;
-    padding-right: 12px;
+/* Always print documents in crisp light mode */
+@media print {
+  :root[data-theme="dark"],
+  [data-theme="dark"] body,
+  [data-theme="dark"] * {
+    background: #ffffff !important;
+    color: #111827 !important;
+    border-color: #cbd5e1 !important;
   }
 }

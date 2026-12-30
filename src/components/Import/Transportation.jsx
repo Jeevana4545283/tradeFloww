@@ -1,375 +1,507 @@
-
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Anchor,
   Plane,
   Bell,
+  FileText,
   FileCheck,
+  ShieldCheck,
+  Truck,
   Save,
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  Upload,
+  RefreshCw,
+  AlertCircle
 } from "lucide-react";
+
 import "./Transportation.css";
+import {
+  PORTS,
+  AIRPORTS,
+  CURRENCIES,
+  withCurrentOption,
+  todayISO,
+  isSeaTransport,
+  isOOCGranted,
+  isDeliveryOrderConfirmed,
+  getImportChainRefs
+} from "./importConstants";
 
-const sections = [
-  {
-    id: "transport",
-    title: "Transport Document",
-    subtitle: "Bill of Lading / Air Waybill details",
-    icon: Anchor,
-    fields: [
-      { name: "documentType", label: "Document Type", type: "select", options: ["Ocean Bill of Lading (B/L)", "Air Waybill (AWB)"] },
-      { name: "documentNumber", label: "B/L or AWB Number", required: true },
-      { name: "issueDate", label: "Issue Date", type: "date" },
-      { name: "carrier", label: "Shipping Line / Airline" },
-      { name: "vesselFlight", label: "Vessel / Flight Name" },
-      { name: "voyageNumber", label: "Voyage / Flight Number" },
-      { name: "shipper", label: "Shipper Name" },
-      { name: "consignee", label: "Consignee Name" },
-      { name: "notifyParty", label: "Notify Party" },
-      { name: "portLoading", label: "Port of Loading / Departure" },
-      { name: "portDischarge", label: "Port of Discharge / Arrival" },
-      { name: "placeDelivery", label: "Place of Delivery" },
-      { name: "departureDate", label: "Departure Date", type: "date" },
-      { name: "arrivalDate", label: "Expected Arrival Date", type: "date" },
-      { name: "containerNumber", label: "Container Number" },
-      { name: "sealNumber", label: "Seal Number" },
-      { name: "packageCount", label: "Number of Packages", type: "number" },
-      { name: "grossWeight", label: "Gross Weight" },
-      { name: "freightTerms", label: "Freight Terms", type: "select", options: ["Prepaid", "Collect"] },
-      { name: "freightAmount", label: "Freight Amount", type: "number" },
-      { name: "currency", label: "Currency", type: "select", options: ["USD", "INR", "EUR", "GBP", "AED", "Other"] },
-      { name: "remarks", label: "Additional Remarks", type: "textarea", full: true },
-    ],
-  },
-  {
-    id: "arrival",
-    title: "Arrival Notice",
-    subtitle: "Record shipment arrival information",
-    icon: Bell,
-    fields: [
-      { name: "noticeNumber", label: "Arrival Notice Number" },
-      { name: "noticeDate", label: "Notice Date", type: "date" },
-      { name: "carrierAgent", label: "Carrier / Local Agent" },
-      { name: "documentNumber", label: "B/L or AWB Number" },
-      { name: "vesselFlight", label: "Vessel / Flight Name" },
-      { name: "arrivalPort", label: "Arrival Port / Airport" },
-      { name: "estimatedArrival", label: "Estimated Arrival Date", type: "date" },
-      { name: "actualArrival", label: "Actual Arrival Date", type: "date" },
-      { name: "containerNumber", label: "Container Number" },
-      { name: "packageCount", label: "Number of Packages", type: "number" },
-      { name: "freeTimeEnd", label: "Last Free Day", type: "date" },
-      { name: "demurrageDetails", label: "Demurrage / Detention Details", type: "textarea", full: true },
-      { name: "contactPerson", label: "Contact Person" },
-      { name: "contactEmail", label: "Contact Email", type: "email" },
-      { name: "remarks", label: "Additional Remarks", type: "textarea", full: true },
-    ],
-  },
-  {
-    id: "delivery",
-    title: "Delivery Order",
-    subtitle: "Record cargo release and delivery details",
-    icon: FileCheck,
-    fields: [
-      { name: "deliveryOrderNumber", label: "Delivery Order Number" },
-      { name: "issueDate", label: "Issue Date", type: "date" },
-      { name: "carrierAgent", label: "Shipping Line / Agent" },
-      { name: "importerName", label: "Importer Name" },
-      { name: "billOfEntryNumber", label: "Bill of Entry Number" },
-      { name: "transportDocumentNumber", label: "B/L or AWB Number" },
-      { name: "portTerminal", label: "Port / Terminal" },
-      { name: "containerNumber", label: "Container Number" },
-      { name: "releaseStatus", label: "Release Status", type: "select", options: ["Pending", "Released", "On Hold"] },
-      { name: "releaseDate", label: "Release Date", type: "date" },
-      { name: "chargesPaid", label: "Charges Paid", type: "select", options: ["Yes", "No", "Partially"] },
-      { name: "paymentReference", label: "Payment Reference Number" },
-      { name: "pickupLocation", label: "Cargo Pickup Location" },
-      { name: "lastFreeDay", label: "Last Free Day", type: "date" },
-      { name: "remarks", label: "Additional Remarks", type: "textarea", full: true },
-    ],
-  },
-];
+const buildDocs = (imp) => {
+  const isSea = isSeaTransport(imp);
+  const transportDoc = isSea
+    ? {
+        id: "I16",
+        title: "Ocean Bill of Lading (B/L)",
+        kind: "received",
+        source: "Shipping Line",
+        subtitle: "Sea transport document (under LC, originals come through the bank).",
+        icon: Anchor,
+        fields: [
+          { name: "documentNumber", label: "B/L Number", required: true },
+          { name: "issueDate", label: "B/L Issue Date", type: "date", required: true },
+          { name: "carrier", label: "Shipping Line", required: true },
+          { name: "vesselFlight", label: "Vessel Name" },
+          { name: "voyageNumber", label: "Voyage Number" },
+          { name: "lcNumber", label: "LC Number (I10)" },
+          { name: "invoiceNumber", label: "Invoice Number (I11)" },
+          { name: "portLoading", label: "Port of Loading", type: "select", options: PORTS },
+          { name: "portDischarge", label: "Port of Discharge", type: "select", options: PORTS },
+          { name: "containerNumber", label: "Container Number", required: true },
+          { name: "sealNumber", label: "Seal Number" },
+          { name: "packageCount", label: "Packages", type: "number" },
+          { name: "grossWeight", label: "Gross Weight (kg)", type: "number" },
+          { name: "freightTerms", label: "Freight Terms", type: "select", options: ["Prepaid", "Collect"] },
+          { name: "originalBLSurrendered", label: "Original B/L Surrendered?", type: "select", options: ["No", "Yes"] }
+        ]
+      }
+    : {
+        id: "I15",
+        title: "Air Waybill (AWB)",
+        kind: "received",
+        source: "Airline / Forwarder",
+        subtitle: "Air transport document (goods delivered to named consignee).",
+        icon: Plane,
+        fields: [
+          { name: "documentNumber", label: "AWB Number", required: true },
+          { name: "issueDate", label: "AWB Issue Date", type: "date", required: true },
+          { name: "carrier", label: "Airline / Forwarder", required: true },
+          { name: "voyageNumber", label: "Flight Number" },
+          { name: "invoiceNumber", label: "Invoice Number (I11)" },
+          { name: "portLoading", label: "Airport of Departure", type: "select", options: AIRPORTS },
+          { name: "portDischarge", label: "Airport of Arrival", type: "select", options: AIRPORTS },
+          { name: "packageCount", label: "Packages", type: "number" },
+          { name: "grossWeight", label: "Gross Weight (kg)", type: "number" },
+          { name: "freightTerms", label: "Freight Terms", type: "select", options: ["Prepaid", "Collect"] }
+        ]
+      };
 
-const emptyData = {
-  transport: {},
-  arrival: {},
-  delivery: {},
+  return [
+    transportDoc,
+    {
+      id: "I17",
+      title: "Cargo Arrival Notice",
+      kind: "received",
+      source: "Shipping Line's Agent",
+      subtitle: "Gives the IGM number needed for Bill of Entry and lists local charges.",
+      icon: Bell,
+      fields: [
+        { name: "noticeNumber", label: "Arrival Notice Number", required: true },
+        { name: "noticeDate", label: "Notice Date", type: "date", required: true },
+        { name: "carrierAgent", label: "Carrier / Local Agent", required: true },
+        { name: "documentNumber", label: "B/L or AWB Number (I15/I16)" },
+        { name: "vesselFlight", label: "Vessel / Flight Name" },
+        { name: "igmNumber", label: "IGM Number", required: true },
+        { name: "igmDate", label: "IGM Date", type: "date", required: true },
+        { name: "igmLineNumber", label: "IGM Line Number", required: true },
+        { name: "containerNumber", label: "Container Number" },
+        { name: "arrivalPort", label: "Arrival Port / Airport", type: "select", options: isSea ? PORTS : AIRPORTS },
+        { name: "estimatedArrival", label: "Estimated Arrival Date", type: "date" },
+        { name: "localChargesAmount", label: "Local Charges Amount", type: "number" },
+        { name: "currency", label: "Currency", type: "select", options: CURRENCIES },
+        { name: "lastFreeDay", label: "Last Free Day", type: "date" }
+      ]
+    },
+    {
+      id: "I18",
+      title: "Import General Manifest (IGM)",
+      kind: "typed",
+      source: "Copied from Arrival Notice",
+      subtitle: "Never made by TradeFlow — only number, date and line number are recorded.",
+      icon: FileText,
+      fields: [
+        { name: "igmNumber", label: "IGM Number", required: true },
+        { name: "igmDate", label: "IGM Date", type: "date", required: true },
+        { name: "igmLineNumber", label: "IGM Line Number", required: true },
+        { name: "vesselFlight", label: "Vessel / Flight Name" },
+        { name: "arrivalPort", label: "Port of Entry", type: "select", options: isSea ? PORTS : AIRPORTS }
+      ]
+    },
+    {
+      id: "I22",
+      title: "DO Authorisation Letter",
+      kind: "created",
+      source: "Importer to Shipping Line",
+      subtitle: "Authorises shipping line to hand the Delivery Order to your CHA.",
+      icon: ShieldCheck,
+      fields: [
+        { name: "letterNumber", label: "Authorisation Letter Number", required: true },
+        { name: "letterDate", label: "Letter Date", type: "date", required: true },
+        { name: "importerName", label: "Importer Name", required: true },
+        { name: "iecNumber", label: "IEC Number" },
+        { name: "chaName", label: "CHA / Customs Broker Name", required: true },
+        { name: "documentNumber", label: "B/L or AWB Number (I15/I16)" },
+        { name: "containerNumber", label: "Container Number" }
+      ]
+    },
+    {
+      id: "I23",
+      title: "Delivery Order (DO)",
+      kind: "received",
+      source: "Shipping Line's Agent",
+      subtitle: "Requires original B/L surrender and local charges paid.",
+      icon: FileCheck,
+      fields: [
+        { name: "deliveryOrderNumber", label: "Delivery Order Number", required: true },
+        { name: "issueDate", label: "DO Issue Date", type: "date", required: true },
+        { name: "billOfEntryNumber", label: "Bill of Entry Number (I19)" },
+        { name: "documentNumber", label: "B/L or AWB Number (I15/I16)" },
+        { name: "containerNumber", label: "Container Number" },
+        { name: "igmNumber", label: "IGM Number (I17/I18)" },
+        { name: "blSurrendered", label: "Original B/L Surrendered?", type: "select", options: ["Yes", "No"], required: true },
+        { name: "chargesPaid", label: "Local Charges Paid?", type: "select", options: ["Yes", "No"], required: true },
+        { name: "paymentReference", label: "Local Charges Receipt Ref" },
+        { name: "validUntil", label: "DO Valid Until", type: "date" }
+      ]
+    },
+    {
+      id: "I24",
+      title: "CFS Gate Pass",
+      kind: "received",
+      source: "Port / CFS",
+      subtitle: "Needs BOTH Out of Charge (on I19) and confirmed Delivery Order (I23).",
+      icon: Truck,
+      fields: [
+        { name: "gatePassNumber", label: "Gate Pass Number", required: true },
+        { name: "gatePassDate", label: "Gate Pass Date", type: "date", required: true },
+        { name: "billOfEntryNumber", label: "Bill of Entry Number (I19)", required: true },
+        { name: "oocNumber", label: "Out of Charge Number (I19)", required: true },
+        { name: "deliveryOrderNumber", label: "Delivery Order Number (I23)", required: true },
+        { name: "containerNumber", label: "Container Number" },
+        { name: "sealNumber", label: "Seal Number" },
+        { name: "vehicleNumber", label: "Truck / Vehicle Number", required: true }
+      ]
+    },
+    {
+      id: "I25",
+      title: "E-way Bill",
+      kind: "created",
+      source: "GST Portal (Importer)",
+      subtitle: "Road transport document quoting the Bill of Entry number (I19).",
+      icon: Truck,
+      fields: [
+        { name: "ewayBillNumber", label: "E-way Bill Number", required: true },
+        { name: "ewayBillDate", label: "E-way Bill Date", type: "date", required: true },
+        { name: "billOfEntryNumber", label: "Bill of Entry Number (I19)", required: true },
+        { name: "gstin", label: "Importer GSTIN (I02)", required: true },
+        { name: "fromLocation", label: "From Port / CFS", required: true },
+        { name: "toLocation", label: "To Factory / Warehouse", required: true },
+        { name: "vehicleNumber", label: "Vehicle Number" },
+        { name: "validUntil", label: "Valid Until", type: "date" }
+      ]
+    }
+  ];
+};
+
+const buildDefaults = (docId, imp) => {
+  const refs = getImportChainRefs(imp);
+  const existing = imp?.documents?.[docId]?.data || {};
+  const suffix = String(imp?.id || "NEW").slice(-6);
+
+  return {
+    importerName: refs.importerName,
+    iecNumber: refs.iecNumber,
+    gstin: refs.gstin,
+    chaName: refs.chaName,
+    lcNumber: refs.lcNumber,
+    invoiceNumber: refs.invoiceNumber,
+    documentNumber: refs.transportDocNumber,
+    vesselFlight: refs.vesselFlight,
+    portLoading: refs.portOfLoading,
+    portDischarge: refs.destinationPort,
+    arrivalPort: refs.destinationPort,
+    fromLocation: refs.destinationPort,
+    containerNumber: refs.containerNumber,
+    sealNumber: refs.sealNumber,
+    packageCount: refs.numberOfPackages,
+    grossWeight: refs.grossWeight,
+    igmNumber: refs.igmNumber,
+    igmDate: refs.igmDate,
+    igmLineNumber: refs.igmLineNumber,
+    billOfEntryNumber: refs.billOfEntryNumber,
+    oocNumber: refs.oocNumber,
+    deliveryOrderNumber: refs.deliveryOrderNumber,
+    currency: refs.currency,
+    letterNumber: docId === "I22" ? `DOA-${suffix}` : undefined,
+    letterDate: docId === "I22" ? todayISO() : undefined,
+    ...existing
+  };
 };
 
 export default function Transportation({
-  selectedImportId = "default",
-  onBack,
+  importItem,
+  selectedImportId,
+  onUpdateDocument,
   onPrevious,
-  onNext,
+  onNext
 }) {
-  const [activeSection, setActiveSection] = useState("transport");
-  const [formData, setFormData] = useState(emptyData);
-  const [savedSections, setSavedSections] = useState([]);
-
-  const storageKey = `tradeflow_import_transportation_${selectedImportId}`;
+  const docs = useMemo(() => buildDocs(importItem), [importItem]);
+  const [activeId, setActiveId] = useState(docs[0].id);
+  const [formData, setFormData] = useState({});
+  const [message, setMessage] = useState("");
+  const [messageType, setMessageType] = useState("success");
 
   useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(storageKey));
-      if (saved) {
-        setFormData({ ...emptyData, ...saved.formData });
-        setSavedSections(saved.savedSections || []);
-      } else {
-        setFormData(emptyData);
-        setSavedSections([]);
-      }
-    } catch {
-      setFormData(emptyData);
-      setSavedSections([]);
+    if (!docs.some((d) => d.id === activeId)) {
+      setActiveId(docs[0].id);
     }
-  }, [storageKey]);
+  }, [docs, activeId]);
 
-  const currentSection = sections.find(
-    (section) => section.id === activeSection
-  );
+  const activeDoc = docs.find((d) => d.id === activeId) || docs[0];
+  const record = importItem?.documents?.[activeDoc.id] || {};
+  const isReceived = activeDoc.kind === "received";
 
-  const updateField = (fieldName, value) => {
-    setFormData((previous) => ({
-      ...previous,
-      [activeSection]: {
-        ...previous[activeSection],
-        [fieldName]: value,
-      },
-    }));
+  const oocReady = isOOCGranted(importItem);
+  const doReady = isDeliveryOrderConfirmed(importItem);
+  const refs = getImportChainRefs(importItem);
+
+  useEffect(() => {
+    setFormData(buildDefaults(activeDoc.id, importItem));
+    setMessage("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedImportId, activeDoc.id]);
+
+  const handleChange = (name, value) => {
+    setFormData((prev) => ({ ...prev, [name]: value }));
+    setMessage("");
   };
 
-  const saveSection = (event) => {
-    event.preventDefault();
+  const handleFileUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    onUpdateDocument?.(activeDoc.id, {
+      status: "Uploaded",
+      data: formData,
+      fileName: file.name,
+      fileSize: file.size,
+      uploadedAt: new Date().toISOString()
+    });
+    setMessage(`${file.name} attached. Verify details and confirm.`);
+    setMessageType("success");
+    e.target.value = "";
+  };
 
-    const updatedSavedSections = savedSections.includes(activeSection)
-      ? savedSections
-      : [...savedSections, activeSection];
-
-    localStorage.setItem(
-      storageKey,
-      JSON.stringify({
-        formData,
-        savedSections: updatedSavedSections,
-      })
+  const validate = () => {
+    const missing = activeDoc.fields.filter(
+      (f) => f.required && !String(formData[f.name] ?? "").trim()
     );
+    if (missing.length) {
+      setMessage(`Required: ${missing.map((f) => f.label).join(", ")}.`);
+      setMessageType("error");
+      return false;
+    }
 
-    setSavedSections(updatedSavedSections);
+    if (activeDoc.id === "I23") {
+      if (isSeaTransport(importItem) && formData.blSurrendered !== "Yes") {
+        setMessage("Delivery Order requires original B/L to be surrendered first.");
+        setMessageType("error");
+        return false;
+      }
+      if (formData.chargesPaid !== "Yes") {
+        setMessage("Delivery Order requires local charges to be paid first.");
+        setMessageType("error");
+        return false;
+      }
+    }
+
+    if (activeDoc.id === "I24" && (!oocReady || !doReady)) {
+      setMessage("CFS Gate Pass requires BOTH Out of Charge (on I19) and confirmed Delivery Order (I23).");
+      setMessageType("error");
+      return false;
+    }
+
+    if (activeDoc.id === "I25" && !String(refs.billOfEntryNumber || formData.billOfEntryNumber || "").trim()) {
+      setMessage("E-way Bill requires the Bill of Entry number (I19).");
+      setMessageType("error");
+      return false;
+    }
+
+    return true;
   };
 
-  const goToSection = (sectionId) => {
-    setActiveSection(sectionId);
+  const handleSave = (e) => {
+    e.preventDefault();
+    if (!validate()) return;
+    const nextStatus = isReceived
+      ? record.status === "Confirmed" ? "Confirmed" : "Uploaded"
+      : activeDoc.kind === "typed"
+        ? "Confirmed"
+        : "Generated";
+    onUpdateDocument?.(activeDoc.id, { status: nextStatus, data: formData });
+    setMessage(`${activeDoc.title} saved as ${nextStatus}.`);
+    setMessageType("success");
   };
 
-  const Icon = currentSection.icon;
+  const handleConfirm = () => {
+    if (!validate()) return;
+    onUpdateDocument?.(activeDoc.id, {
+      status: "Confirmed",
+      data: formData,
+      confirmedAt: new Date().toISOString()
+    });
+    setMessage(`${activeDoc.title} confirmed.`);
+    setMessageType("success");
+  };
+
+  const completedDocs = docs.filter((d) => {
+    const st = importItem?.documents?.[d.id]?.status;
+    return st === "Generated" || st === "Confirmed";
+  }).length;
+  const ActiveIcon = activeDoc.icon;
 
   return (
     <div className="import-transport-page">
       <div className="import-transport-header">
         <div>
-          <div className="import-transport-breadcrumb">
-            Import <span>/</span> Transportation
-          </div>
-          <h1>Transportation</h1>
-          <p>
-            Manage transport documents, shipment arrival and cargo delivery
-            information.
-          </p>
+          <span className="import-transport-breadcrumb">IMPORT · {selectedImportId}</span>
+          <h2>Arrival, Release &amp; Delivery</h2>
+          <p>I15/I16 Transport Doc · I17 Arrival Notice · I18 IGM · I22–I25 DO, Gate Pass &amp; E-way Bill.</p>
         </div>
-
         <div className="import-transport-header-icon">
-          <Anchor size={25} />
+          <ActiveIcon size={22} />
         </div>
       </div>
 
       <div className="import-transport-progress">
         <div className="import-transport-progress-top">
-          <span>Transportation Documents</span>
-          <span>{savedSections.length} of 3 completed</span>
+          <span>Stage Progress</span>
+          <strong>{completedDocs} / {docs.length}</strong>
         </div>
         <div className="import-transport-progress-track">
           <div
             className="import-transport-progress-fill"
-            style={{ width: `${(savedSections.length / 3) * 100}%` }}
+            style={{ width: `${docs.length ? (completedDocs / docs.length) * 100 : 0}%` }}
           />
         </div>
       </div>
 
       <div className="import-transport-layout">
         <aside className="import-transport-sidebar">
-          <h3>Transportation</h3>
-          <p className="import-transport-sidebar-subtitle">
-            Shipment movement and delivery
-          </p>
-
-          {sections.map((section, index) => {
-            const SectionIcon = section.icon;
-            const isActive = activeSection === section.id;
-            const isSaved = savedSections.includes(section.id);
-
+          <p className="import-transport-sidebar-subtitle">DOCUMENTS</p>
+          {docs.map((doc) => {
+            const Icon = doc.icon;
+            const st = importItem?.documents?.[doc.id]?.status;
+            const done = st === "Generated" || st === "Confirmed";
             return (
               <button
+                key={doc.id}
                 type="button"
-                key={section.id}
-                className={`import-transport-nav-item ${
-                  isActive ? "active" : ""
-                }`}
-                onClick={() => goToSection(section.id)}
+                className={`import-transport-nav-item ${activeDoc.id === doc.id ? "active" : ""}`}
+                onClick={() => setActiveId(doc.id)}
               >
                 <span className="import-transport-nav-icon">
-                  <SectionIcon size={18} />
+                  <Icon size={17} />
                 </span>
                 <span className="import-transport-nav-text">
-                  <strong>{section.title}</strong>
-                  <small>Document {index + 1}</small>
+                  <small>{doc.id}</small>
+                  <strong>{doc.title}</strong>
                 </span>
-                {isSaved && (
-                  <CheckCircle2
-                    className="import-transport-saved-icon"
-                    size={17}
-                  />
-                )}
+                {done && <CheckCircle2 size={15} className="import-transport-saved-icon" />}
               </button>
             );
           })}
         </aside>
 
-        <main className="import-transport-form-card">
+        <form className="import-transport-form-card" onSubmit={handleSave}>
           <div className="import-transport-form-heading">
             <div className="import-transport-form-icon">
-              <Icon size={22} />
+              <ActiveIcon size={20} />
             </div>
-            <div>
-              <h2>{currentSection.title}</h2>
-              <p>{currentSection.subtitle}</p>
-            </div>
-            {savedSections.includes(activeSection) && (
+            <div style={{ flex: 1 }}>
               <span className="import-transport-saved-label">
-                <CheckCircle2 size={15} /> Saved
+                {activeDoc.id} · {activeDoc.source} · {record.status || "Not Started"}
               </span>
-            )}
-          </div>
-
-          <form onSubmit={saveSection}>
-            <div className="import-transport-fields">
-              {currentSection.fields.map((field) => (
-                <div
-                  className={`import-transport-field ${
-                    field.full ? "full-width" : ""
-                  }`}
-                  key={field.name}
-                >
-                  <label htmlFor={`${activeSection}-${field.name}`}>
-                    {field.label}
-                    {field.required && <span> *</span>}
-                  </label>
-
-                  {field.type === "textarea" ? (
-                    <textarea
-                      id={`${activeSection}-${field.name}`}
-                      rows={3}
-                      value={formData[activeSection]?.[field.name] || ""}
-                      onChange={(e) =>
-                        updateField(field.name, e.target.value)
-                      }
-                      placeholder={`Enter ${field.label.toLowerCase()}`}
-                    />
-                  ) : field.type === "select" ? (
-                    <select
-                      id={`${activeSection}-${field.name}`}
-                      value={formData[activeSection]?.[field.name] || ""}
-                      onChange={(e) =>
-                        updateField(field.name, e.target.value)
-                      }
-                    >
-                      <option value="">Select {field.label}</option>
-                      {field.options.map((option) => (
-                        <option key={option} value={option}>
-                          {option}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      id={`${activeSection}-${field.name}`}
-                      type={field.type || "text"}
-                      min={field.type === "number" ? "0" : undefined}
-                      step={field.type === "number" ? "any" : undefined}
-                      required={field.required || false}
-                      value={formData[activeSection]?.[field.name] || ""}
-                      onChange={(e) =>
-                        updateField(field.name, e.target.value)
-                      }
-                      placeholder={
-                        field.type === "date"
-                          ? undefined
-                          : `Enter ${field.label.toLowerCase()}`
-                      }
-                    />
-                  )}
-                </div>
-              ))}
+              <h3>{activeDoc.title}</h3>
+              <p>{activeDoc.subtitle}</p>
             </div>
-
-            <div className="import-transport-form-actions">
-              <span className="import-transport-required-note">
-                * Required fields
-              </span>
-              <button type="submit" className="import-transport-save-btn">
-                <Save size={17} /> Save Details
-              </button>
-            </div>
-          </form>
-
-          <div className="import-transport-section-navigation">
             <button
               type="button"
               className="import-transport-secondary-btn"
-              disabled={activeSection === "transport"}
               onClick={() => {
-                const index = sections.findIndex(
-                  (section) => section.id === activeSection
-                );
-                if (index > 0) goToSection(sections[index - 1].id);
+                setFormData(buildDefaults(activeDoc.id, importItem));
+                setMessage("Autofilled from previous documents (B/L, Container, IGM, BE, OOC, DO).");
+                setMessageType("success");
               }}
             >
-              <ArrowLeft size={16} /> Previous Document
-            </button>
-
-            <button
-              type="button"
-              className="import-transport-next-btn"
-              disabled={activeSection === "delivery"}
-              onClick={() => {
-                const index = sections.findIndex(
-                  (section) => section.id === activeSection
-                );
-                if (index < sections.length - 1) {
-                  goToSection(sections[index + 1].id);
-                }
-              }}
-            >
-              Next Document <ArrowRight size={16} />
+              <RefreshCw size={15} /> Autofill
             </button>
           </div>
-        </main>
+
+          {activeDoc.id === "I24" && (!oocReady || !doReady) && (
+            <div style={{ padding: "10px 14px", marginBottom: 16, borderRadius: 8, background: "#fffbeb", border: "1px solid #f59e0b", color: "#92400e", fontSize: 13 }}>
+              <AlertCircle size={15} style={{ verticalAlign: "middle", marginRight: 6 }} />
+              Gate Pass blocked: Out of Charge = {oocReady ? "Granted" : "Pending"} · Delivery Order (I23) = {doReady ? "Confirmed" : "Pending"}.
+            </div>
+          )}
+
+          {isReceived && (
+            <div style={{ marginBottom: 18 }}>
+              <label className="import-transport-secondary-btn" style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+                <Upload size={15} /> {record.fileName ? `Replace (${record.fileName})` : "Attach Received File"}
+                <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" onChange={handleFileUpload} hidden />
+              </label>
+            </div>
+          )}
+
+          <div className="import-transport-fields">
+            {activeDoc.fields.map((field) => (
+              <div key={field.name} className={`import-transport-field ${field.type === "textarea" ? "full-width" : ""}`}>
+                <label>
+                  {field.label}
+                  {field.required && " *"}
+                </label>
+                {field.type === "select" ? (
+                  <select
+                    value={formData[field.name] || ""}
+                    onChange={(e) => handleChange(field.name, e.target.value)}
+                  >
+                    <option value="">Select {field.label}</option>
+                    {withCurrentOption(field.options, formData[field.name]).map((opt) => (
+                      <option key={opt} value={opt}>{opt}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type={field.type || "text"}
+                    min={field.type === "number" ? "0" : undefined}
+                    step={field.type === "number" ? "any" : undefined}
+                    value={formData[field.name] ?? ""}
+                    onChange={(e) => handleChange(field.name, e.target.value)}
+                    placeholder={`Enter ${field.label.toLowerCase()}`}
+                  />
+                )}
+              </div>
+            ))}
+          </div>
+
+          {message && (
+            <div style={{ marginTop: 14, display: "flex", alignItems: "center", gap: 6, color: messageType === "error" ? "#dc2626" : "#047857", fontSize: 13 }}>
+              {messageType === "error" ? <AlertCircle size={16} /> : <CheckCircle2 size={16} />}
+              {message}
+            </div>
+          )}
+
+          <div className="import-transport-form-actions">
+            <button type="submit" className="import-transport-save-btn">
+              <Save size={15} /> {isReceived ? "Save Review" : activeDoc.kind === "typed" ? "Save IGM Details" : `Save ${activeDoc.id}`}
+            </button>
+            {isReceived && (
+              <button type="button" className="import-transport-save-btn" onClick={handleConfirm}>
+                <CheckCircle2 size={15} /> Confirm {activeDoc.id}
+              </button>
+            )}
+          </div>
+        </form>
       </div>
 
       <div className="import-transport-bottom-navigation">
-        <button
-          type="button"
-          className="import-transport-secondary-btn"
-          onClick={onPrevious || onBack}
-        >
-          <ArrowLeft size={17} /> Previous: Customs Clearance
+        <button type="button" className="import-transport-secondary-btn" onClick={onPrevious}>
+          <ArrowLeft size={16} /> Previous: Payment &amp; Supplier Docs
         </button>
-
-        <button
-          type="button"
-          className="import-transport-next-btn"
-          onClick={onNext}
-        >
-          Next: Payment &amp; Closing <ArrowRight size={17} />
+        <button type="button" className="import-transport-next-btn" onClick={onNext}>
+          Next: Customs Clearance <ArrowRight size={16} />
         </button>
       </div>
     </div>

@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from "react";
 import {
   Plus,
@@ -13,100 +12,163 @@ import {
   ChevronRight,
   ArrowLeft,
   Ship,
-  CircleDollarSign,
-  X,
+  CircleDollarSign
 } from "lucide-react";
 
 import "../../index.css";
 
+import CreateImport from "./CreateImport";
 import CompanySetup from "./CompanySetup";
 import OrdersContracts from "./OrdersContracts";
 import PreShipment from "./PreShipment";
 import CustomsClearance from "./CustomsClearance";
 import Transportation from "./Transportation";
+import PaymentClosing from "./PaymentClosing";
+import {
+  IMPORTS_STORAGE_KEY,
+  readStorageJSON,
+  writeStorageJSON,
+  saveSupplierAsClient,
+  isImportFullPaymentDone,
+  isOOCGranted,
+  isDeliveryOrderConfirmed
+} from "./importConstants";
 
 const stages = [
   {
     id: "setup",
     name: "Company Setup",
-    range: "I01–I04",
-    icon: Building2,
+    range: "I01–I03",
+    icon: Building2
   },
   {
     id: "order",
     name: "Purchase Orders & Contracts",
-    range: "I05–I09",
-    icon: ClipboardList,
+    range: "I04–I07",
+    icon: ClipboardList
   },
   {
     id: "preshipment",
-    name: "Pre-Shipment",
-    range: "I10–I15",
-    icon: Package,
+    name: "Payment & Supplier Docs",
+    range: "I08–I14",
+    icon: Package
   },
   {
     id: "customs",
     name: "Customs Clearance",
-    range: "I16–I18",
-    icon: ShieldCheck,
+    range: "I19–I21",
+    icon: ShieldCheck
   },
   {
     id: "transport",
-    name: "Transportation",
-    range: "I19–I20",
-    icon: Ship,
+    name: "Arrival, Release & Delivery",
+    range: "I15–I18, I22–I25",
+    icon: Ship
   },
   {
     id: "payment",
     name: "Payment & Closing",
-    range: "I21–I23",
-    icon: CircleDollarSign,
-  },
+    range: "I26",
+    icon: CircleDollarSign
+  }
 ];
 
 const initialImports = [
   {
     id: "IMP-2026-001",
     supplier: "Global Electronics Ltd",
+    supplierContact: "Wei Zhang",
+    supplierEmail: "wei@globalelectronics.cn",
+    supplierPhone: "+86 755 12345678",
     country: "China",
+    portOfLoading: "Shanghai Port, China",
+    destinationPort: "Nhava Sheva (JNPT), India",
+    incoterm: "CIF - Cost, Insurance and Freight",
     product: "Electronic Components",
+    quantity: "500 Units",
+    value: "28000",
+    currency: "USD",
     transport: "Sea",
     payment: "LC",
+    creditDays: "",
     status: "In Progress",
     date: "2026-12-15",
     inspection: true,
+    insurance: true,
+    preferentialCoo: true,
+    documents: {},
+    paymentDetails: { payments: [] }
   },
   {
     id: "IMP-2026-002",
     supplier: "Tech Solutions GmbH",
+    supplierContact: "Lukas Meyer",
+    supplierEmail: "lukas@techsolutions.de",
+    supplierPhone: "+49 40 98765432",
     country: "Germany",
+    portOfLoading: "Port of Hamburg, Germany",
+    destinationPort: "Mumbai Port, India",
+    incoterm: "FOB - Free on Board",
     product: "Industrial Machinery",
+    quantity: "2 Sets",
+    value: "45000",
+    currency: "EUR",
     transport: "Air",
     payment: "Advance",
+    creditDays: "",
     status: "Pending",
     date: "2026-12-18",
     inspection: false,
-  },
+    insurance: true,
+    preferentialCoo: false,
+    documents: {},
+    paymentDetails: { payments: [] }
+  }
 ];
 
 const emptyForm = {
   supplier: "",
+  supplierContact: "",
+  supplierEmail: "",
+  supplierPhone: "",
   country: "",
+  portOfLoading: "",
+  destinationPort: "",
+  incoterm: "FOB - Free on Board",
   product: "",
+  quantity: "",
+  value: "",
+  currency: "USD",
   transport: "Sea",
   payment: "LC",
+  creditDays: "",
   date: "",
   inspection: false,
+  insurance: false,
+  preferentialCoo: false
 };
 
 function loadImports() {
-  try {
-    const saved = localStorage.getItem("tradeflow-imports");
-    return saved ? JSON.parse(saved) : initialImports;
-  } catch {
-    return initialImports;
-  }
+  const saved = readStorageJSON(IMPORTS_STORAGE_KEY, null);
+  return Array.isArray(saved) ? saved : initialImports;
 }
+
+const computeImportStatus = (imp) => {
+  if (!imp) return "Pending";
+  const docs = imp.documents || {};
+  const hasAnyDoc = Object.keys(docs).length > 0;
+  const fullPaid = isImportFullPaymentDone(imp);
+  const ooc = isOOCGranted(imp);
+  const doDone = isDeliveryOrderConfirmed(imp);
+
+  if (fullPaid && ooc && (doDone || docs.I26?.status === "Confirmed")) {
+    return "Completed";
+  }
+  if (hasAnyDoc || (imp.paymentDetails?.payments?.length || 0) > 0) {
+    return "In Progress";
+  }
+  return imp.status || "Pending";
+};
 
 export default function Import({ initialStage = null }) {
   const [imports, setImports] = useState(loadImports);
@@ -118,18 +180,20 @@ export default function Import({ initialStage = null }) {
 
   useEffect(() => {
     setActiveStage(initialStage);
-    setSelectedId("");
+    setSelectedId(initialStage && imports.length > 0 ? imports[0].id : "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialStage]);
 
   useEffect(() => {
-    localStorage.setItem("tradeflow-imports", JSON.stringify(imports));
+    writeStorageJSON(IMPORTS_STORAGE_KEY, imports);
   }, [imports]);
 
   const filteredImports = useMemo(() => {
+    const query = search.toLowerCase().trim();
     return imports.filter((item) =>
       `${item.id} ${item.supplier} ${item.product} ${item.country}`
         .toLowerCase()
-        .includes(search.toLowerCase())
+        .includes(query)
     );
   }, [imports, search]);
 
@@ -137,19 +201,52 @@ export default function Import({ initialStage = null }) {
 
   const updateImport = (id, updates) => {
     setImports((previous) =>
-      previous.map((item) =>
-        item.id === id ? { ...item, ...updates } : item
-      )
+      previous.map((item) => {
+        if (item.id !== id) return item;
+        const next = {
+          ...item,
+          ...updates,
+          documents: updates.documents
+            ? { ...(item.documents || {}), ...updates.documents }
+            : item.documents || {}
+        };
+        next.status = computeImportStatus(next);
+        return next;
+      })
+    );
+  };
+
+  const updateImportDocument = (id, docId, docData) => {
+    setImports((previous) =>
+      previous.map((item) => {
+        if (item.id !== id) return item;
+        const updatedDocuments = {
+          ...(item.documents || {}),
+          [docId]: {
+            ...(item.documents?.[docId] || {}),
+            ...docData,
+            updatedAt: new Date().toISOString()
+          }
+        };
+        const next = { ...item, documents: updatedDocuments };
+        next.status = computeImportStatus(next);
+        return next;
+      })
     );
   };
 
   const createImport = (e) => {
     e.preventDefault();
 
+    const clientId = saveSupplierAsClient(form);
+
     const newImport = {
       ...form,
-      id: `IMP-${Date.now().toString().slice(-6)}`,
+      clientId,
+      id: `IMP-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`,
       status: "In Progress",
+      documents: {},
+      paymentDetails: { payments: [] }
     };
 
     setImports((previous) => [newImport, ...previous]);
@@ -160,8 +257,10 @@ export default function Import({ initialStage = null }) {
   };
 
   const openStage = (stageId) => {
+    if (!selectedId && imports.length > 0) {
+      setSelectedId(imports[0].id);
+    }
     setActiveStage(stageId);
-    setSelectedId("");
   };
 
   const backToDashboard = () => {
@@ -169,9 +268,7 @@ export default function Import({ initialStage = null }) {
     setSelectedId("");
   };
 
-  const stageIndex = stages.findIndex(
-    (stage) => stage.id === activeStage
-  );
+  const stageIndex = stages.findIndex((stage) => stage.id === activeStage);
 
   const renderStage = () => {
     if (!selectedImport) {
@@ -179,19 +276,25 @@ export default function Import({ initialStage = null }) {
         <div className="export-empty-state">
           <Package size={32} />
           <h3>Select an import shipment</h3>
-          <p>
-            Select a shipment above to manage its details.
-          </p>
+          <p>Select a shipment above to manage its details.</p>
         </div>
       );
     }
+
+    const commonProps = {
+      importItem: selectedImport,
+      selectedImportId: selectedImport.id,
+      onUpdateImport: (updates) => updateImport(selectedImport.id, updates),
+      onUpdateDocument: (docId, data) =>
+        updateImportDocument(selectedImport.id, docId, data),
+      onBack: backToDashboard
+    };
 
     switch (activeStage) {
       case "setup":
         return (
           <CompanySetup
-            selectedImportId={selectedImport.id}
-            onBack={backToDashboard}
+            {...commonProps}
             onPrevious={backToDashboard}
             onNext={() => setActiveStage("order")}
           />
@@ -200,8 +303,7 @@ export default function Import({ initialStage = null }) {
       case "order":
         return (
           <OrdersContracts
-            selectedImportId={selectedImport.id}
-            onBack={backToDashboard}
+            {...commonProps}
             onPrevious={() => setActiveStage("setup")}
             onNext={() => setActiveStage("preshipment")}
           />
@@ -210,20 +312,9 @@ export default function Import({ initialStage = null }) {
       case "preshipment":
         return (
           <PreShipment
-            selectedImportId={selectedImport.id}
+            {...commonProps}
             inspectionRequired={selectedImport.inspection}
-            onBack={backToDashboard}
             onPrevious={() => setActiveStage("order")}
-            onNext={() => setActiveStage("customs")}
-          />
-        );
-
-      case "customs":
-        return (
-          <CustomsClearance
-            selectedImportId={selectedImport.id}
-            onBack={backToDashboard}
-            onPrevious={() => setActiveStage("preshipment")}
             onNext={() => setActiveStage("transport")}
           />
         );
@@ -231,22 +322,28 @@ export default function Import({ initialStage = null }) {
       case "transport":
         return (
           <Transportation
-            selectedImportId={selectedImport.id}
-            onBack={backToDashboard}
-            onPrevious={() => setActiveStage("customs")}
+            {...commonProps}
+            onPrevious={() => setActiveStage("preshipment")}
+            onNext={() => setActiveStage("customs")}
+          />
+        );
+
+      case "customs":
+        return (
+          <CustomsClearance
+            {...commonProps}
+            onPrevious={() => setActiveStage("transport")}
             onNext={() => setActiveStage("payment")}
           />
         );
 
       case "payment":
         return (
-          <div className="export-empty-state">
-            <CircleDollarSign size={32} />
-            <h3>Payment &amp; Closing</h3>
-            <p>
-              Payment &amp; Closing page will be added next.
-            </p>
-          </div>
+          <PaymentClosing
+            {...commonProps}
+            onPrevious={() => setActiveStage("customs")}
+            onFinish={backToDashboard}
+          />
         );
 
       default:
@@ -258,16 +355,12 @@ export default function Import({ initialStage = null }) {
     <div className="export-module">
       {!activeStage ? (
         <>
-          {/* Dashboard Header */}
           <div className="export-page-header">
             <div>
-              <span className="export-eyebrow">
-                TRADEFLOW / IMPORT
-              </span>
+              <span className="export-eyebrow">TRADEFLOW / IMPORT</span>
               <h1>Import Management</h1>
               <p>
-                Manage your import shipments, documentation and
-                clearance process.
+                Manage your import shipments, documentation and clearance process.
               </p>
             </div>
 
@@ -280,7 +373,6 @@ export default function Import({ initialStage = null }) {
             </button>
           </div>
 
-          {/* Dashboard Statistics */}
           <div className="export-stats-grid">
             <div className="export-stat-card">
               <span>Total Imports</span>
@@ -291,11 +383,7 @@ export default function Import({ initialStage = null }) {
             <div className="export-stat-card">
               <span>In Progress</span>
               <h2>
-                {
-                  imports.filter(
-                    (item) => item.status === "In Progress"
-                  ).length
-                }
+                {imports.filter((item) => item.status === "In Progress").length}
               </h2>
               <Clock size={21} />
             </div>
@@ -303,11 +391,7 @@ export default function Import({ initialStage = null }) {
             <div className="export-stat-card">
               <span>Pending Imports</span>
               <h2>
-                {
-                  imports.filter(
-                    (item) => item.status === "Pending"
-                  ).length
-                }
+                {imports.filter((item) => item.status === "Pending").length}
               </h2>
               <AlertCircle size={21} />
             </div>
@@ -315,30 +399,22 @@ export default function Import({ initialStage = null }) {
             <div className="export-stat-card">
               <span>Completed</span>
               <h2>
-                {
-                  imports.filter(
-                    (item) => item.status === "Completed"
-                  ).length
-                }
+                {imports.filter((item) => item.status === "Completed").length}
               </h2>
               <CheckCircle2 size={21} />
             </div>
           </div>
 
-          {/* Import Stages */}
           <div className="export-section-heading">
             <div>
               <h2>Import Process</h2>
-              <p>
-                Select a stage to manage your import shipment.
-              </p>
+              <p>Select a stage to manage your import shipment.</p>
             </div>
           </div>
 
           <div className="export-stage-grid">
             {stages.map((stage, index) => {
               const Icon = stage.icon;
-
               return (
                 <button
                   className="export-stage-card"
@@ -349,9 +425,7 @@ export default function Import({ initialStage = null }) {
                     <span className="export-stage-icon">
                       <Icon size={21} />
                     </span>
-                    <span className="export-stage-number">
-                      0{index + 1}
-                    </span>
+                    <span className="export-stage-number">0{index + 1}</span>
                   </div>
 
                   <h3>{stage.name}</h3>
@@ -365,14 +439,11 @@ export default function Import({ initialStage = null }) {
             })}
           </div>
 
-          {/* Import Shipment Table */}
           <div className="export-table-section">
             <div className="export-table-header">
               <div>
                 <h2>Import Shipments</h2>
-                <p>
-                  Track all your import orders in one place.
-                </p>
+                <p>Track all your import orders in one place.</p>
               </div>
 
               <div className="export-search">
@@ -393,6 +464,7 @@ export default function Import({ initialStage = null }) {
                     <th>Supplier</th>
                     <th>Product</th>
                     <th>Country</th>
+                    <th>Value</th>
                     <th>Transport</th>
                     <th>Expected Arrival</th>
                     <th>Status</th>
@@ -409,12 +481,14 @@ export default function Import({ initialStage = null }) {
                       <td>{item.supplier}</td>
                       <td>{item.product}</td>
                       <td>{item.country}</td>
+                      <td>
+                        {item.currency || "USD"}{" "}
+                        {Number(item.value || 0).toLocaleString("en-IN")}
+                      </td>
                       <td>{item.transport}</td>
                       <td>{item.date || "—"}</td>
                       <td>
-                        <span className="export-status">
-                          {item.status}
-                        </span>
+                        <span className="export-status">{item.status}</span>
                       </td>
                       <td>
                         <button
@@ -432,9 +506,7 @@ export default function Import({ initialStage = null }) {
 
                   {filteredImports.length === 0 && (
                     <tr>
-                      <td colSpan="8">
-                        No import shipments found.
-                      </td>
+                      <td colSpan="9">No import shipments found.</td>
                     </tr>
                   )}
                 </tbody>
@@ -444,12 +516,8 @@ export default function Import({ initialStage = null }) {
         </>
       ) : (
         <>
-          {/* Stage Header */}
           <div className="export-detail-header">
-            <button
-              className="export-back-btn"
-              onClick={backToDashboard}
-            >
+            <button className="export-back-btn" onClick={backToDashboard}>
               <ArrowLeft size={16} />
               Back to Import Dashboard
             </button>
@@ -460,21 +528,16 @@ export default function Import({ initialStage = null }) {
                   IMPORT PROCESS / {stages[stageIndex]?.range}
                 </span>
                 <h1>{stages[stageIndex]?.name}</h1>
-                <p>
-                  Manage details for this import stage.
-                </p>
+                <p>Manage details for this import stage.</p>
               </div>
             </div>
           </div>
 
-          {/* Shipment Selection */}
           <div className="export-stage-detail-card">
             <div className="export-stage-detail-heading">
               <div>
                 <h2>Select Import Shipment</h2>
-                <p>
-                  Choose a shipment to manage its details.
-                </p>
+                <p>Choose a shipment to manage its details.</p>
               </div>
 
               <select
@@ -483,7 +546,6 @@ export default function Import({ initialStage = null }) {
                 className="export-select"
               >
                 <option value="">Select shipment</option>
-
                 {imports.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.id} - {item.supplier}
@@ -498,227 +560,41 @@ export default function Import({ initialStage = null }) {
                   <span>Import ID</span>
                   <strong>{selectedImport.id}</strong>
                 </div>
-
                 <div>
                   <span>Supplier</span>
                   <strong>{selectedImport.supplier}</strong>
                 </div>
-
                 <div>
                   <span>Product</span>
                   <strong>{selectedImport.product}</strong>
                 </div>
-
                 <div>
                   <span>Country</span>
                   <strong>{selectedImport.country}</strong>
                 </div>
-
+                <div>
+                  <span>Payment</span>
+                  <strong>{selectedImport.payment || "—"}</strong>
+                </div>
                 <div>
                   <span>Transport</span>
                   <strong>{selectedImport.transport}</strong>
                 </div>
-
-                <div>
-                  <span>Payment</span>
-                  <strong>{selectedImport.payment}</strong>
-                </div>
-              </div>
-            )}
-
-            {/* Render the selected stage component */}
-            {renderStage()}
-
-            {/* Stage Navigation */}
-            {selectedImport && (
-              <div className="export-stage-navigation">
-                <button
-                  className="export-secondary-btn"
-                  disabled={stageIndex <= 0}
-                  onClick={() => {
-                    if (stageIndex > 0) {
-                      setActiveStage(stages[stageIndex - 1].id);
-                    }
-                  }}
-                >
-                  <ArrowLeft size={16} />
-                  Previous Stage
-                </button>
-
-                <button
-                  className="export-primary-btn"
-                  disabled={stageIndex >= stages.length - 1}
-                  onClick={() => {
-                    if (stageIndex < stages.length - 1) {
-                      setActiveStage(stages[stageIndex + 1].id);
-                    }
-                  }}
-                >
-                  Next Stage
-                  <ChevronRight size={16} />
-                </button>
               </div>
             )}
           </div>
+
+          {renderStage()}
         </>
       )}
 
-      {/* Create Import Modal */}
       {showModal && (
-        <div
-          className="export-modal-overlay"
-          onClick={() => setShowModal(false)}
-        >
-          <form
-            className="export-modal"
-            onSubmit={createImport}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="export-modal-header">
-              <div>
-                <h2>Create Import Shipment</h2>
-                <p>
-                  Enter supplier and shipment information.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowModal(false)}
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            <div className="export-form-grid">
-              <label>
-                Supplier Name *
-                <input
-                  required
-                  value={form.supplier}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      supplier: e.target.value,
-                    })
-                  }
-                  placeholder="Enter supplier name"
-                />
-              </label>
-
-              <label>
-                Country *
-                <input
-                  required
-                  value={form.country}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      country: e.target.value,
-                    })
-                  }
-                  placeholder="Supplier country"
-                />
-              </label>
-
-              <label>
-                Product *
-                <input
-                  required
-                  value={form.product}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      product: e.target.value,
-                    })
-                  }
-                  placeholder="Product name"
-                />
-              </label>
-
-              <label>
-                Expected Arrival Date *
-                <input
-                  required
-                  type="date"
-                  value={form.date}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      date: e.target.value,
-                    })
-                  }
-                />
-              </label>
-
-              <label>
-                Transport Mode
-                <select
-                  value={form.transport}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      transport: e.target.value,
-                    })
-                  }
-                >
-                  <option value="Sea">Sea</option>
-                  <option value="Air">Air</option>
-                </select>
-              </label>
-
-              <label>
-                Payment Method
-                <select
-                  value={form.payment}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      payment: e.target.value,
-                    })
-                  }
-                >
-                  <option value="LC">Letter of Credit</option>
-                  <option value="Advance">Advance Payment</option>
-                  <option value="DP">Documents Against Payment</option>
-                  <option value="DA">Documents Against Acceptance</option>
-                </select>
-              </label>
-            </div>
-
-            <label className="export-checkbox-label">
-              <input
-                type="checkbox"
-                checked={form.inspection}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    inspection: e.target.checked,
-                  })
-                }
-              />
-              Inspection certificate required
-            </label>
-
-            <div className="export-modal-footer">
-              <button
-                type="button"
-                className="export-secondary-btn"
-                onClick={() => setShowModal(false)}
-              >
-                Cancel
-              </button>
-
-              <button
-                type="submit"
-                className="export-primary-btn"
-              >
-                <Plus size={16} />
-                Create Import
-              </button>
-            </div>
-          </form>
-        </div>
+        <CreateImport
+          form={form}
+          setForm={setForm}
+          onClose={() => setShowModal(false)}
+          onSubmit={createImport}
+        />
       )}
     </div>
   );

@@ -21,21 +21,25 @@ import {
   isBillOfExchangeRequired,
   isBrokerAuthorisationSaved,
   isDestinationDelivery,
-  isSeaTransport
+  isSeaTransport,
+  isInsuranceRequiredByExporter
 } from "./exportConstants";
 
 const DOC_META = [
   { id: "E05", name: "Quotation (Optional)", stage: "order", numberKey: "quotationNumber", dateKey: "quotationDate", valueKey: "totalAmount" },
   { id: "E06", name: "Purchase Order", stage: "order", numberKey: "poNumber", dateKey: "poDate", valueKey: "totalAmount" },
+  { id: "E06OC", name: "Order Confirmation", stage: "order", numberKey: "confirmationRef", dateKey: "confirmationDate", valueKey: "totalAmount" },
   { id: "E07", name: "Proforma Invoice", stage: "order", numberKey: "invoiceNumber", dateKey: "invoiceDate", valueKey: "invoiceTotal" },
   { id: "E08", name: "Export Sales Contract (Optional)", stage: "order", numberKey: "contractNumber", dateKey: "contractDate", valueKey: "totalAmount" },
   { id: "E09", name: "Letter of Credit", stage: "order", numberKey: "lcNumber", dateKey: "lcDate", valueKey: "lcAmount" },
   { id: "E10", name: "Commercial Invoice", stage: "preshipment", numberKey: "invoiceNumber", dateKey: "invoiceDate", valueKey: "invoiceTotal" },
+  { id: "E10E", name: "E-invoice (IRN)", stage: "preshipment", numberKey: "irn", dateKey: "ackDate", valueKey: "" },
   { id: "E11", name: "Packing List", stage: "preshipment", numberKey: "packingListNumber", dateKey: "packingDate", valueKey: "" },
   { id: "E12", name: "Booking Confirmation", stage: "preshipment", numberKey: "bookingNumber", dateKey: "departureDate", valueKey: "" },
   { id: "E13", name: "Pre-shipment Inspection Certificate", stage: "preshipment", numberKey: "inspectionNumber", dateKey: "inspectionDate", valueKey: "" },
   { id: "E14", name: "Marine Cargo Insurance Certificate", stage: "preshipment", numberKey: "policyNumber", dateKey: "policyDate", valueKey: "insuredValue" },
   { id: "E15", name: "Certificate of Origin", stage: "preshipment", numberKey: "certificateNumber", dateKey: "issueDate", valueKey: "" },
+  { id: "E15P", name: "Product-specific Certificates", stage: "preshipment", numberKey: "certificateNumber", dateKey: "issueDate", valueKey: "" },
   { id: "E16", name: "CHA Authorisation Letter", stage: "customs", numberKey: "letterNumber", dateKey: "letterDate", valueKey: "" },
   { id: "E17C", name: "Shipping Bill Checklist", stage: "customs", numberKey: "invoiceNumber", dateKey: "invoiceDate", valueKey: "invoiceValue" },
   { id: "E17", name: "Shipping Bill", stage: "customs", numberKey: "shippingBillNumber", dateKey: "shippingBillDate", valueKey: "invoiceValue" },
@@ -86,7 +90,16 @@ function ShipmentDetails({
   const visibleDocs = DOC_META.filter((doc) => {
     if (doc.id === "E09" && !needsLC) return false;
     if (doc.id === "E13" && !shipment.inspection) return false;
-    if (doc.id === "E14" && !(shipment.insurance && shipment.insuranceByExporter)) return false;
+    if (doc.id === "E15" && shipment.cooRequired === false) return false;
+    if (doc.id === "E10E" && !shipment.eInvoiceRequired) return false;
+    if (doc.id === "E15P" && !shipment.productCertRequired) return false;
+    if (
+      doc.id === "E14" &&
+      !(
+        (shipment.insurance && shipment.insuranceByExporter) ||
+        isInsuranceRequiredByExporter(shipment)
+      )
+    ) return false;
     if (doc.id === "E18" && isSea) return false;
     if (doc.id === "E19" && !isSea) return false;
     if (doc.id === "E20" && !needsBill) return false;

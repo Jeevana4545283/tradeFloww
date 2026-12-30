@@ -5,7 +5,11 @@ import {
   COUNTRIES,
   PORTS,
   CURRENCIES,
-  PAYMENT_OPTIONS
+  PAYMENT_OPTIONS,
+  getAllowedIncoterms,
+  getIncotermCode,
+  getIncotermRule,
+  isSeaOnlyIncoterm
 } from "./exportConstants";
 
 const loadClients = () => {
@@ -96,6 +100,31 @@ export default function CreateExport({
     form.payment === "D/P" || form.payment === "D/A";
 
   const needsOtherPort = form.destinationPort === "Other / Not listed";
+  const allowedIncoterms = getAllowedIncoterms(form.transport);
+  const selectedIncotermRule = getIncotermRule(form.incoterm);
+  const selectedIncotermCode = getIncotermCode(form.incoterm);
+  const insuranceMandatory = selectedIncotermRule?.insurance === "Exporter";
+
+  const handleTransportChange = value => {
+    setForm(previous => {
+      const next = { ...previous, transport: value };
+      if (value === "Air" && isSeaOnlyIncoterm(previous.incoterm)) {
+        next.incoterm = "FCA - Free Carrier";
+      }
+      return next;
+    });
+  };
+
+  const handleIncotermChange = value => {
+    const rule = getIncotermRule(value);
+    setForm(previous => ({
+      ...previous,
+      incoterm: value,
+      ...(rule?.insurance === "Exporter"
+        ? { insurance: true, insuranceByExporter: true }
+        : {})
+    }));
+  };
 
   const handleSubmit = event => {
     event.preventDefault();
@@ -107,6 +136,13 @@ export default function CreateExport({
 
     if (needsOtherPort && !String(form.otherDestinationPort || "").trim()) {
       alert("Please enter the destination port.");
+      return;
+    }
+
+    if (form.transport === "Air" && isSeaOnlyIncoterm(form.incoterm)) {
+      alert(
+        `${selectedIncotermCode} is only valid for Sea & Inland Waterways. Choose EXW, FCA, CPT, CIP, DAP, DPU, or DDP for Air.`
+      );
       return;
     }
 
@@ -449,17 +485,71 @@ export default function CreateExport({
             <select
               required
               value={form.transport || "Sea"}
-              onChange={event => updateField("transport", event.target.value)}
+              onChange={event => handleTransportChange(event.target.value)}
             >
               <option value="Sea">Sea</option>
               <option value="Air">Air</option>
             </select>
           </label>
+
+          <label>
+            Incoterm (2020) *
+            <select
+              required
+              value={form.incoterm || (form.transport === "Air" ? "FCA - Free Carrier" : "FOB - Free on Board")}
+              onChange={event => handleIncotermChange(event.target.value)}
+            >
+              {allowedIncoterms.map(term => (
+                <option key={term} value={term}>
+                  {term}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
+
+        {selectedIncotermRule && (
+          <p style={{ color: "var(--muted)", fontSize: "12px", marginTop: "10px" }}>
+            <strong>{selectedIncotermCode}:</strong>{" "}
+            Risk transfers: {selectedIncotermRule.riskTransfer}.{" "}
+            Freight: {selectedIncotermRule.freight} ·{" "}
+            Insurance: {selectedIncotermRule.insurance} ·{" "}
+            Export customs: {selectedIncotermRule.exportCustoms} ·{" "}
+            Import duties: {selectedIncotermRule.importDuties} ·{" "}
+            Unloading: {selectedIncotermRule.unload}.
+          </p>
+        )}
 
         {/* ADDITIONAL REQUIREMENTS */}
         <div className="export-conditions">
           <strong>Additional Requirements</strong>
+
+          <label>
+            <input
+              type="checkbox"
+              checked={form.cooRequired !== false}
+              onChange={event => updateField("cooRequired", event.target.checked)}
+            />
+            Certificate of Origin Required (3B-06)
+          </label>
+
+          <label>
+            <input
+              type="checkbox"
+              checked={!!form.productCertRequired}
+              onChange={event => updateField("productCertRequired", event.target.checked)}
+            />
+            Product-specific Certificates (3B-04)
+          </label>
+
+          <label>
+            <input
+              type="checkbox"
+              checked={!!form.eInvoiceRequired}
+              onChange={event => updateField("eInvoiceRequired", event.target.checked)}
+            />
+            GST E-invoice / IRN Required (3B-02)
+          </label>
 
           <label>
             <input
@@ -484,7 +574,8 @@ export default function CreateExport({
           <label>
             <input
               type="checkbox"
-              checked={!!form.insurance}
+              checked={insuranceMandatory || !!form.insurance}
+              disabled={insuranceMandatory}
               onChange={event =>
                 setForm(previous => ({
                   ...previous,
@@ -495,14 +586,15 @@ export default function CreateExport({
                 }))
               }
             />
-            Cargo Insurance Required
+            Cargo Insurance Required{insuranceMandatory ? " (Mandatory for " + selectedIncotermCode + ")" : ""}
           </label>
 
-          {form.insurance && (
+          {(insuranceMandatory || form.insurance) && (
             <label>
               <input
                 type="checkbox"
-                checked={!!form.insuranceByExporter}
+                checked={insuranceMandatory || !!form.insuranceByExporter}
+                disabled={insuranceMandatory}
                 onChange={event =>
                   updateField("insuranceByExporter", event.target.checked)
                 }

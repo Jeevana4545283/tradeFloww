@@ -192,6 +192,9 @@ const getInitialData = (docId, shipment) => {
   if (docId === "E17C") {
     return {
       ...exporter,
+      jobNumber: "",
+      checklistDate: today(),
+      stateOfOrigin: "",
       buyerName: getBuyerName(shipment),
       destinationCountry: shipment?.country || "",
       portOfLoading: shipment?.portOfLoading || "",
@@ -206,6 +209,19 @@ const getInitialData = (docId, shipment) => {
         shipment?.value ||
         shipment?.totalAmount ||
         "",
+      fobValue:
+        invoice.productLines?.reduce((s, l) => s + Number(l.lineTotal || 0), 0) ||
+        shipment?.value ||
+        "",
+      freightCharges: invoice.freightCharges || "0",
+      insuranceCharges: invoice.insuranceCharges || "0",
+      customsExchangeRate: "",
+      fobValueINR: "",
+      stuffingType: "Factory stuffed, self-sealed with e-seal",
+      lutArn: invoice.lutArn || "",
+      incentiveBankAccount: getCompanyDetails().accountNumber || "",
+      schemeDeclarations: "Drawback and RoDTEP claimed; no Advance Authorisation or EPCG",
+      docsGivenToBroker: "Commercial invoice; packing list; purchase order; LC copy; booking confirmation; authorisation letter",
       currency: invoice.currency || shipment?.currency || "USD",
       productLines: products,
       hsCodeVerified: false,
@@ -213,6 +229,7 @@ const getInitialData = (docId, shipment) => {
       fobValueVerified: false,
       exportComplianceChecked: false,
       invoicePackingMatched: false,
+      consigneePortsMatchedLC: false,
       checklistRemarks: ""
     };
   }
@@ -338,13 +355,26 @@ export default function CustomsClearance({
   };
 
   const updateField = (field, value) => {
-    setForms(previous => ({
-      ...previous,
-      [activeDocument.id]: {
+    setForms(previous => {
+      const current = {
         ...(previous[activeDocument.id] || {}),
         [field]: value
+      };
+      if (
+        activeDocument.id === "E17C" &&
+        (field === "fobValue" || field === "customsExchangeRate")
+      ) {
+        const fob = Number(current.fobValue || 0);
+        const rate = Number(current.customsExchangeRate || 0);
+        if (fob > 0 && rate > 0) {
+          current.fobValueINR = (fob * rate).toFixed(2);
+        }
       }
-    }));
+      return {
+        ...previous,
+        [activeDocument.id]: current
+      };
+    });
 
     setMessage("");
   };
@@ -522,7 +552,8 @@ export default function CustomsClearance({
       ["quantityVerified", "Quantity verification"],
       ["fobValueVerified", "FOB value verification"],
       ["exportComplianceChecked", "Export compliance review"],
-      ["invoicePackingMatched", "Invoice and Packing List matching"]
+      ["invoicePackingMatched", "Invoice and Packing List matching"],
+      ["consigneePortsMatchedLC", "Consignee and ports match LC / order"]
     ];
 
     const unchecked = checks.filter(([key]) => !currentForm[key]);
@@ -1017,6 +1048,10 @@ export default function CustomsClearance({
     {
       name: "invoicePackingMatched",
       label: "Commercial Invoice and Packing List details cross-checked."
+    },
+    {
+      name: "consigneePortsMatchedLC",
+      label: "Consignee, destination country and ports match the LC / order."
     }
   ];
 
@@ -1226,6 +1261,20 @@ export default function CustomsClearance({
             )}
           </div>
 
+          <div className="record-summary-strip">
+            <div className="record-summary-title">Already on record</div>
+            <div className="record-summary-grid">
+              <div><span>Buyer</span><strong>{getBuyerName(shipment) || "—"}</strong></div>
+              <div><span>Goods</span><strong>{shipment.product || "—"}</strong></div>
+              <div><span>Value</span><strong>{shipment.currency || "USD"} {Number(shipment.value || 0).toLocaleString("en-IN")}</strong></div>
+              <div><span>Incoterm</span><strong>{shipment.incoterm ? shipment.incoterm.split(" - ")[0] : "—"}</strong></div>
+              <div><span>Payment</span><strong>{shipment.payment || "—"}</strong></div>
+              <div><span>Destination</span><strong>{shipment.country || "—"}</strong></div>
+              <div><span>Invoice No.</span><strong>{shipment.documents?.E10?.data?.invoiceNumber || "—"}</strong></div>
+              <div><span>CHA</span><strong>{getSavedBroker().chaName || "—"}</strong></div>
+            </div>
+          </div>
+
           {lcBlocked && (
             <div className="customs-message error" style={{ marginBottom: 14 }}>
               <AlertCircle size={17} />
@@ -1310,27 +1359,7 @@ export default function CustomsClearance({
                   : handleSaveShippingBill
             }
           >
-            {lcBlocked && (
-            <div className="customs-message error" style={{ marginBottom: 14 }}>
-              <AlertCircle size={17} />
-              <span>
-                <strong>LC Hold:</strong> Receive, review and confirm the Letter of Credit (E09)
-                before generating the Shipping Bill Checklist or filing the Shipping Bill.
-              </span>
-            </div>
-          )}
-
-          {activeDocument.id === "E17" && !checklistReady && (
-            <div className="customs-message error" style={{ marginBottom: 14 }}>
-              <AlertCircle size={17} />
-              <span>
-                Complete the pre-filing compliance checks and generate the Shipping Bill Checklist (E17C)
-                before uploading or saving the Shipping Bill.
-              </span>
-            </div>
-          )}
-
-          {activeDocument.id === "E16" && (
+            {activeDocument.id === "E16" && (
               <>
                 <div className="customs-section-heading">
                   <h4>Exporter Details</h4>
@@ -1408,6 +1437,9 @@ export default function CustomsClearance({
 
                 <div className="customs-fields-grid">
                   {[
+                    ["jobNumber", "Broker Job Number"],
+                    ["checklistDate", "Checklist Date", "date"],
+                    ["stateOfOrigin", "State of Origin (with Code)"],
                     ["exporterName", "Exporter Name"],
                     ["iecNumber", "IEC Number"],
                     ["buyerName", "Buyer / Consignee"],
@@ -1417,6 +1449,16 @@ export default function CustomsClearance({
                     ["invoiceNumber", "Commercial Invoice Number"],
                     ["invoiceDate", "Invoice Date", "date"],
                     ["invoiceValue", "Invoice Value", "number"],
+                    ["fobValue", "FOB Value", "number"],
+                    ["freightCharges", "Freight Charges", "number"],
+                    ["insuranceCharges", "Insurance Charges", "number"],
+                    ["customsExchangeRate", "Customs Exchange Rate (INR)", "number"],
+                    ["fobValueINR", "FOB Value (INR)", "number"],
+                    ["stuffingType", "Stuffing Type"],
+                    ["lutArn", "LUT ARN"],
+                    ["incentiveBankAccount", "Bank A/c for Incentives"],
+                    ["schemeDeclarations", "Scheme Declarations"],
+                    ["docsGivenToBroker", "Documents Given to Broker"],
                     ["currency", "Currency", "currency"]
                   ].map(([name, label, type]) => (
                     <div className="customs-field" key={name}>

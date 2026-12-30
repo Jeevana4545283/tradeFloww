@@ -137,6 +137,63 @@ export const INCOTERMS = [
   "CIF - Cost, Insurance and Freight"
 ];
 
+// ICC Incoterms® 2020 matrix (matches TradeFlow Incoterms 2020 PDF, pages 1–2)
+export const INCOTERM_RULES = {
+  EXW: { seaOnly: false, freight: "Importer", insurance: "Optional", loadPickup: "Importer", exportCustoms: "Importer", goToPort: "Importer", loadShip: "Contract", transitCustoms: "Importer", importDuties: "Importer", unload: "Importer", riskTransfer: "Goods ready for pickup at agreed place" },
+  FCA: { seaOnly: false, freight: "Importer", insurance: "Optional", loadPickup: "Exporter", exportCustoms: "Exporter", goToPort: "Importer", loadShip: "Contract", transitCustoms: "Importer", importDuties: "Importer", unload: "Importer", riskTransfer: "Handed to importer's carrier" },
+  CPT: { seaOnly: false, freight: "Exporter", insurance: "Optional", loadPickup: "Exporter", exportCustoms: "Exporter", goToPort: "Exporter", loadShip: "Contract", transitCustoms: "Importer", importDuties: "Importer", unload: "Importer", riskTransfer: "Handed to exporter's carrier" },
+  CIP: { seaOnly: false, freight: "Exporter", insurance: "Exporter", loadPickup: "Exporter", exportCustoms: "Exporter", goToPort: "Exporter", loadShip: "Contract", transitCustoms: "Importer", importDuties: "Importer", unload: "Importer", riskTransfer: "Handed to exporter's carrier" },
+  DAP: { seaOnly: false, freight: "Exporter", insurance: "Optional", loadPickup: "Exporter", exportCustoms: "Exporter", goToPort: "Exporter", loadShip: "Contract", transitCustoms: "Exporter", importDuties: "Importer", unload: "Importer", riskTransfer: "Arrives at agreed place, ready to unload" },
+  DPU: { seaOnly: false, freight: "Exporter", insurance: "Optional", loadPickup: "Exporter", exportCustoms: "Exporter", goToPort: "Exporter", loadShip: "Contract", transitCustoms: "Exporter", importDuties: "Importer", unload: "Exporter", riskTransfer: "Unloaded at agreed place" },
+  DDP: { seaOnly: false, freight: "Exporter", insurance: "Optional", loadPickup: "Exporter", exportCustoms: "Exporter", goToPort: "Exporter", loadShip: "Contract", transitCustoms: "Exporter", importDuties: "Exporter", unload: "Importer", riskTransfer: "Arrives at agreed place, ready to unload (duties paid)" },
+  FAS: { seaOnly: true, freight: "Importer", insurance: "Optional", loadPickup: "Exporter", exportCustoms: "Exporter", goToPort: "Exporter", loadShip: "Importer", transitCustoms: "Importer", importDuties: "Importer", unload: "Importer", riskTransfer: "Alongside ship at departure port" },
+  FOB: { seaOnly: true, freight: "Importer", insurance: "Optional", loadPickup: "Exporter", exportCustoms: "Exporter", goToPort: "Exporter", loadShip: "Exporter", transitCustoms: "Importer", importDuties: "Importer", unload: "Importer", riskTransfer: "On board ship at departure port" },
+  CFR: { seaOnly: true, freight: "Exporter", insurance: "Optional", loadPickup: "Exporter", exportCustoms: "Exporter", goToPort: "Exporter", loadShip: "Exporter", transitCustoms: "Importer", importDuties: "Importer", unload: "Importer", riskTransfer: "On board ship at departure port" },
+  CIF: { seaOnly: true, freight: "Exporter", insurance: "Exporter", loadPickup: "Exporter", exportCustoms: "Exporter", goToPort: "Exporter", loadShip: "Exporter", transitCustoms: "Importer", importDuties: "Importer", unload: "Importer", riskTransfer: "On board ship at departure port" }
+};
+
+export const getIncotermCode = (value) => {
+  const match = String(value || "").toUpperCase().match(/\b(EXW|FCA|CPT|CIP|DAP|DPU|DDP|FAS|FOB|CFR|CIF)\b/);
+  return match ? match[1] : "";
+};
+
+export const getIncotermRule = (value) => {
+  const code = getIncotermCode(value);
+  return code ? INCOTERM_RULES[code] : null;
+};
+
+export const isSeaOnlyIncoterm = (value) => {
+  return Boolean(getIncotermRule(value)?.seaOnly);
+};
+
+export const getAllowedIncoterms = (transportMode) => {
+  const isAir = String(transportMode || "").toLowerCase().includes("air");
+  if (!isAir) return INCOTERMS;
+  return INCOTERMS.filter((term) => !isSeaOnlyIncoterm(term));
+};
+
+export const isInsuranceRequiredByExporter = (shipment) => {
+  const contract = getDocumentData(shipment?.documents?.E08);
+  const invoice = getDocumentData(shipment?.documents?.E10);
+  const rule = getIncotermRule(
+    shipment?.incoterm || contract.incoterm || invoice.deliveryTerms
+  );
+  return rule?.insurance === "Exporter";
+};
+
+export const isFreightByExporter = (shipment) => {
+  const contract = getDocumentData(shipment?.documents?.E08);
+  const rule = getIncotermRule(shipment?.incoterm || contract.incoterm);
+  return rule?.freight === "Exporter";
+};
+
+export const isExportCustomsByExporter = (shipment) => {
+  const contract = getDocumentData(shipment?.documents?.E08);
+  const rule = getIncotermRule(shipment?.incoterm || contract.incoterm);
+  if (!rule) return true;
+  return rule.exportCustoms === "Exporter";
+};
+
 export const CONTAINER_SIZES = [
   "20 FT",
   "40 FT",

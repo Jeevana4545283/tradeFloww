@@ -29,7 +29,9 @@ import {
   isLetterOfCredit as hasLetterOfCredit,
   isAdvancePayment,
   hasAnyPaymentRecorded,
-  requiresCreditDays as requiresCreditPeriod
+  requiresCreditDays as requiresCreditPeriod,
+  isSeaOnlyIncoterm,
+  getIncotermCode
 } from "./exportConstants";
 
 // ==========================================
@@ -292,6 +294,39 @@ const documentForms = [
         label: "Credit Period (Days)",
         type: "number"
       }
+    ]
+  },
+
+  {
+    id: "E06OC",
+    name: "Order Confirmation",
+    icon: FileCheck,
+    kind: "created",
+    description:
+      "Exporter's written acceptance of the buyer's Purchase Order (1-01).",
+
+    fields: [
+      { name: "confirmationRef", label: "Confirmation Ref", required: true },
+      { name: "confirmationDate", label: "Confirmation Date", type: "date", required: true },
+      { name: "poNumber", label: "Buyer's PO Number", required: true },
+      { name: "poDate", label: "Buyer's PO Date", type: "date" },
+      ...exporterFields,
+      { name: "buyerName", label: "Buyer Name", required: true },
+      { name: "buyerAddress", label: "Buyer Address", full: true },
+      { name: "productName", label: "Product Description", required: true },
+      { name: "quantity", label: "Quantity", type: "number", required: true },
+      { name: "unit", label: "Unit" },
+      { name: "unitPrice", label: "Unit Price", type: "number" },
+      { name: "currency", label: "Currency", type: "select", options: CURRENCIES, required: true },
+      { name: "totalAmount", label: "Total Amount", type: "number", required: true },
+      { name: "deliveryTerms", label: "Incoterms", type: "select", options: INCOTERMS },
+      { name: "paymentTerms", label: "Payment Terms", type: "select", options: PAYMENT_OPTIONS },
+      { name: "lcDeadline", label: "LC Deadline (if LC)", type: "date" },
+      { name: "shipByDate", label: "Latest Shipment Date", type: "date", required: true },
+      { name: "portOfLoading", label: "Port of Loading", type: "select", options: PORTS },
+      { name: "destinationPort", label: "Destination Port", type: "select", options: PORTS },
+      { name: "packingSummary", label: "Packing Summary" },
+      { name: "documentsToProvide", label: "Documents We Will Provide", full: true }
     ]
   },
 
@@ -897,6 +932,31 @@ const getInitialData = (
     };
   }
 
+  // E06OC - ORDER CONFIRMATION
+
+  if (documentId === "E06OC") {
+    const source = purchaseOrderConfirmed ? purchaseOrder : quotation;
+    return {
+      ...base,
+      ...exporter,
+      confirmationRef: makeDocumentNumber("OC", shipment?.id),
+      confirmationDate: today(),
+      poNumber: purchaseOrder.poNumber || "",
+      poDate: purchaseOrder.poDate || "",
+      buyerName: source.buyerName || base.buyerName,
+      buyerAddress: source.buyerAddress || base.buyerAddress,
+      productName: source.productName || base.productName,
+      quantity: source.quantity || base.quantity,
+      unit: source.unit || base.unit,
+      unitPrice: source.unitPrice || "",
+      totalAmount: source.totalAmount || shipment?.value || "",
+      deliveryTerms: shipment?.incoterm || quotation.deliveryTerms || "",
+      packingSummary: "",
+      documentsToProvide: "Commercial Invoice, Packing List, B/L or AWB, Insurance Certificate, Certificate of Origin, Inspection Certificate",
+      ...existing
+    };
+  }
+
   // E07 - PROFORMA INVOICE
 
   if (documentId === "E07") {
@@ -1481,6 +1541,17 @@ function OrdersContracts({
 
     if (
       currentForm.id === "E08" &&
+      String(shipment?.transport || "").toLowerCase().includes("air") &&
+      isSeaOnlyIncoterm(formData.incoterm)
+    ) {
+      setNotice(
+        `${getIncotermCode(formData.incoterm)} is only valid for Sea & Inland Waterways. Use EXW, FCA, CPT, CIP, DAP, DPU, or DDP for Air shipments.`
+      );
+      return;
+    }
+
+    if (
+      currentForm.id === "E08" &&
       requiresCreditPeriod(formData.paymentTerms) &&
       Number(formData.creditPeriodDays) <= 0
     ) {
@@ -2003,7 +2074,11 @@ function OrdersContracts({
           )}
 
           <div className="order-form-footer">
-            <span className="order-save-message" role="status">
+            <span
+              className="order-save-message"
+              role="status"
+              style={notice && !saved ? { color: "#dc2626" } : undefined}
+            >
               {notice && (
                 <>
                   {saved && <CheckCircle2 size={16} />}

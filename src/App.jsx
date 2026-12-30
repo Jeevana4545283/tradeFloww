@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   LayoutDashboard,
   FileOutput,
@@ -25,7 +25,9 @@ import {
   Activity,
   Building2,
   FileText,
-  ChevronRight
+  ChevronRight,
+  Sun,
+  Moon
 } from "lucide-react";
 
 import Export from "./components/Export/Export.jsx";
@@ -478,6 +480,29 @@ export default function App() {
   const [exportStage, setExportStage] = useState(null);
   const [importStage, setImportStage] = useState(null);
 
+  const [theme, setTheme] = useState(() => {
+    try {
+      return localStorage.getItem("tradeflow-theme") === "dark"
+        ? "dark"
+        : "light";
+    } catch {
+      return "light";
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    try {
+      localStorage.setItem("tradeflow-theme", theme);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [theme]);
+
+  const toggleTheme = () => {
+    setTheme((prev) => (prev === "dark" ? "light" : "dark"));
+  };
+
   const changePage = (page) => {
     setActivePage(page);
     setSidebarOpen(false);
@@ -747,6 +772,17 @@ export default function App() {
               <kbd>Ctrl K</kbd>
             </div>
 
+            <button
+              type="button"
+              className="theme-toggle-btn"
+              onClick={toggleTheme}
+              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            >
+              {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+              <span>{theme === "dark" ? "Light" : "Dark"}</span>
+            </button>
+
             <button className="topbar-icon" aria-label="Notifications">
               <Bell size={19} />
               <i />
@@ -771,7 +807,10 @@ export default function App() {
             <Dashboard changePage={changePage} />
 
           ) : activePage === "Export" ? (
-            <Export initialStage={exportStage} />
+            <Export
+              initialStage={exportStage}
+              onStageChange={setExportStage}
+            />
 
           ) : activePage === "Import" ? (
             <Import initialStage={importStage} />

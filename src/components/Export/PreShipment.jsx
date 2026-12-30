@@ -36,7 +36,8 @@ import {
   isLetterOfCredit,
   isLCConfirmed,
   isAdvancePayment,
-  hasAnyPaymentRecorded
+  hasAnyPaymentRecorded,
+  isInsuranceRequiredByExporter
 } from "./exportConstants";
 
 // ==========================================
@@ -130,9 +131,15 @@ const createdDocuments = [
     fields: [
       { name: "invoiceNumber", label: "Invoice Number", required: true },
       { name: "invoiceDate", label: "Invoice Date", type: "date", required: true },
+      { name: "buyerOrderNo", label: "Buyer's Order No. & Date" },
+      { name: "lcNumber", label: "LC No. & Date" },
       ...exporterFields,
-      { name: "buyerName", label: "Buyer Name", required: true },
+      { name: "consignee", label: "Consignee (To Order Of)" },
+      { name: "buyerName", label: "Buyer / Notify Party Name", required: true },
       { name: "buyerAddress", label: "Buyer Address", type: "textarea" },
+      { name: "preCarriageBy", label: "Pre-Carriage By", type: "select", options: ["Road", "Rail", "Air", "Sea"] },
+      { name: "placeOfReceipt", label: "Place of Receipt" },
+      { name: "vesselVoyage", label: "Vessel / Voyage No." },
       {
         name: "currency",
         label: "Invoice Currency",
@@ -156,7 +163,12 @@ const createdDocuments = [
         type: "select",
         options: PORTS,
         required: true
-      }
+      },
+      { name: "freightCharges", label: "Freight Charges", type: "number" },
+      { name: "insuranceCharges", label: "Insurance Charges", type: "number" },
+      { name: "lutArn", label: "LUT ARN (IGST-free export)" },
+      { name: "rodtepDeclaration", label: "Claim RoDTEP Rewards?", type: "select", options: ["Yes", "No"] },
+      { name: "marksAndNumbers", label: "Marks & Numbers", type: "textarea" }
     ]
   },
   {
@@ -169,10 +181,18 @@ const createdDocuments = [
     fields: [
       { name: "packingListNumber", label: "Packing List Number", required: true },
       { name: "packingDate", label: "Packing Date", type: "date", required: true },
+      { name: "buyerOrderNo", label: "Buyer's Order No. & Date" },
+      { name: "lcNumber", label: "LC No. & Date" },
       ...exporterFields,
-      { name: "buyerName", label: "Buyer Name", required: true },
+      { name: "consignee", label: "Consignee (To Order Of)" },
+      { name: "buyerName", label: "Buyer / Notify Party Name", required: true },
       { name: "buyerAddress", label: "Buyer Address", type: "textarea" },
-      { name: "marks", label: "Shipping Marks", type: "textarea" }
+      { name: "preCarriageBy", label: "Pre-Carriage By", type: "select", options: ["Road", "Rail", "Air", "Sea"] },
+      { name: "placeOfReceipt", label: "Place of Receipt" },
+      { name: "vesselVoyage", label: "Vessel / Voyage No." },
+      { name: "palletised", label: "Cartons Palletised?", type: "select", options: ["No", "Yes"] },
+      { name: "marks", label: "Shipping Marks & Numbers", type: "textarea" },
+      { name: "packingDetails", label: "Inner Packing Details", type: "textarea" }
     ]
   }
 ];
@@ -265,6 +285,48 @@ const receivedDocuments = [
     ]
   },
   {
+    id: "E10E",
+    name: "E-invoice (IRN)",
+    description:
+      "Record GST e-invoice IRN and acknowledgement generated on the GST portal (3B-02).",
+    icon: FileText,
+    requestTitle: "GST E-invoice Details",
+    requestFields: [
+      { name: "invoiceNumber", label: "Commercial Invoice Number", required: true },
+      { name: "gstin", label: "Exporter GSTIN", required: true },
+      { name: "invoiceValue", label: "Invoice Value", type: "number" },
+      { name: "currency", label: "Currency", type: "select", options: CURRENCIES }
+    ],
+    reviewFields: [
+      { name: "irn", label: "Invoice Reference Number (IRN)", required: true },
+      { name: "ackNumber", label: "Acknowledgement Number", required: true },
+      { name: "ackDate", label: "Acknowledgement Date", type: "date", required: true },
+      { name: "invoiceNumber", label: "Commercial Invoice Number" },
+      { name: "gstin", label: "Exporter GSTIN" },
+      { name: "portalStatus", label: "Portal Status", type: "select", options: ["Active", "Cancelled"], required: true }
+    ]
+  },
+  {
+    id: "E15P",
+    name: "Product-specific Certificates",
+    description:
+      "Attach test reports, fumigation, phytosanitary or health certificates for regulated goods (3B-04).",
+    icon: ShieldCheck,
+    requestTitle: "Certificate Request Details",
+    requestFields: [
+      { name: "certificateType", label: "Certificate Type", type: "select", options: ["Test Report", "Fumigation Certificate", "Phytosanitary Certificate", "Health Certificate", "Other"], required: true },
+      { name: "issuingAgency", label: "Laboratory / Government Agency", required: true },
+      { name: "applicationNotes", label: "Notes", type: "textarea" }
+    ],
+    reviewFields: [
+      { name: "certificateType", label: "Certificate Type", type: "select", options: ["Test Report", "Fumigation Certificate", "Phytosanitary Certificate", "Health Certificate", "Other"], required: true },
+      { name: "certificateNumber", label: "Certificate Number", required: true },
+      { name: "issueDate", label: "Issue Date", type: "date", required: true },
+      { name: "issuingAgency", label: "Issuing Lab / Agency", required: true },
+      { name: "remarks", label: "Remarks", type: "textarea" }
+    ]
+  },
+  {
     id: "E15",
     name: "Certificate of Origin",
     description:
@@ -307,6 +369,8 @@ const createProductLine = (source = {}, index = 0) => ({
     ""
   ),
   packageCount: firstValue(source.packageCount, ""),
+  cartonRange: firstValue(source.cartonRange, ""),
+  pcsPerCarton: firstValue(source.pcsPerCarton, ""),
   packageType: firstValue(source.packageType, ""),
   netWeight: firstValue(source.netWeight, ""),
   grossWeight: firstValue(source.grossWeight, ""),
@@ -389,24 +453,39 @@ function makeInitialData(document, shipment, documents = {}) {
   );
 
   if (document.id === "E10") {
+    const lc = getDocumentData(documents, "E09");
+    const booking = getDocumentData(documents, "E12");
     return {
       ...exporter,
       invoiceNumber: invoice.invoiceNumber || `CI-${getShipmentIdText(shipment)}`,
       invoiceDate: invoice.invoiceDate || today(),
+      buyerOrderNo: firstValue(invoice.buyerOrderNo, purchaseOrder.poNumber),
+      lcNumber: firstValue(invoice.lcNumber, lc.lcNumber),
+      consignee: firstValue(invoice.consignee, buyer),
       buyerName: buyer,
       buyerAddress,
+      preCarriageBy: firstValue(invoice.preCarriageBy, "Road"),
+      placeOfReceipt: firstValue(invoice.placeOfReceipt, ""),
+      vesselVoyage: firstValue(invoice.vesselVoyage, booking.vesselName),
       currency,
       paymentTerms: firstValue(invoice.paymentTerms, source.paymentTerms, shipment?.paymentTerms, shipment?.payment),
-      deliveryTerms: firstValue(invoice.deliveryTerms, contract.incoterm, contract.incoterms),
+      deliveryTerms: firstValue(invoice.deliveryTerms, shipment?.incoterm, contract.incoterm, contract.incoterms),
       shipByDate: firstValue(invoice.shipByDate, source.shipByDate, shipment?.shipByDate, shipment?.date),
       destinationCountry: firstValue(invoice.destinationCountry, source.destinationCountry, shipment?.country),
       destinationPort: firstValue(invoice.destinationPort, source.destinationPort, shipment?.destinationPort, shipment?.portOfDestination),
+      freightCharges: firstValue(invoice.freightCharges, proforma.shippingCharges, "0"),
+      insuranceCharges: firstValue(invoice.insuranceCharges, proforma.insuranceCharges, "0"),
+      lutArn: firstValue(invoice.lutArn, ""),
+      rodtepDeclaration: firstValue(invoice.rodtepDeclaration, "Yes"),
+      marksAndNumbers: firstValue(invoice.marksAndNumbers, ""),
       productLines,
       invoiceTotal: amount
     };
   }
 
   if (document.id === "E11") {
+    const lc = getDocumentData(documents, "E09");
+    const booking = getDocumentData(documents, "E12");
     const invoiceLines = invoice.productLines?.length
       ? invoice.productLines
       : [getInitialProductLine(shipment)];
@@ -415,9 +494,17 @@ function makeInitialData(document, shipment, documents = {}) {
       ...exporter,
       packingListNumber: packing.packingListNumber || `PL-${getShipmentIdText(shipment)}`,
       packingDate: packing.packingDate || today(),
+      buyerOrderNo: firstValue(packing.buyerOrderNo, invoice.buyerOrderNo, purchaseOrder.poNumber),
+      lcNumber: firstValue(packing.lcNumber, invoice.lcNumber, lc.lcNumber),
+      consignee: firstValue(packing.consignee, invoice.consignee, buyer),
       buyerName: firstValue(packing.buyerName, buyer),
       buyerAddress: firstValue(packing.buyerAddress, buyerAddress),
-      marks: packing.marks || "",
+      preCarriageBy: firstValue(packing.preCarriageBy, invoice.preCarriageBy, "Road"),
+      placeOfReceipt: firstValue(packing.placeOfReceipt, invoice.placeOfReceipt, ""),
+      vesselVoyage: firstValue(packing.vesselVoyage, invoice.vesselVoyage, booking.vesselName),
+      palletised: firstValue(packing.palletised, "No"),
+      marks: firstValue(packing.marks, invoice.marksAndNumbers, ""),
+      packingDetails: firstValue(packing.packingDetails, ""),
       productLines: packing.productLines?.length
         ? packing.productLines.map(createProductLine)
         : invoiceLines.map((line, index) => createProductLine(line, index))
@@ -450,6 +537,16 @@ function makeInitialData(document, shipment, documents = {}) {
       insuredValue: amount,
       currency,
       voyageDetails: firstProduct.productName || ""
+    };
+  }
+
+  if (document.id === "E10E") {
+    return {
+      invoiceNumber: invoice.invoiceNumber || "",
+      gstin: exporter.exporterGSTIN || "",
+      invoiceValue: amount,
+      currency,
+      portalStatus: "Active"
     };
   }
 
@@ -491,14 +588,28 @@ export default function PreShipment({
 
       if (
         doc.id === "E14" &&
-        !(shipment?.insurance && shipment?.insuranceByExporter)
+        !(
+          (shipment?.insurance && shipment?.insuranceByExporter) ||
+          isInsuranceRequiredByExporter(shipment)
+        )
       ) return;
+
+      if (doc.id === "E15" && shipment?.cooRequired === false) return;
+      if (doc.id === "E10E" && !shipment?.eInvoiceRequired) return;
+      if (doc.id === "E15P" && !shipment?.productCertRequired) return;
 
       docs.push(doc);
     });
 
     return docs;
-  }, [shipment?.inspection, shipment?.insurance, shipment?.insuranceByExporter]);
+  }, [
+    shipment?.inspection,
+    shipment?.insurance,
+    shipment?.insuranceByExporter,
+    shipment?.cooRequired,
+    shipment?.eInvoiceRequired,
+    shipment?.productCertRequired
+  ]);
 
   const safeIndex = Math.min(activeIndex, visibleDocuments.length - 1);
   const activeDocument = visibleDocuments[safeIndex];
@@ -1144,6 +1255,26 @@ export default function PreShipment({
                   </div>
 
                   <div className="pre-field">
+                    <label>Carton Nos. Range</label>
+                    <input
+                      value={line.cartonRange || ""}
+                      onChange={event => updateProductLine(index, "cartonRange", event.target.value)}
+                      placeholder="e.g. 1-240"
+                    />
+                  </div>
+
+                  <div className="pre-field">
+                    <label>Pcs per Carton</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={line.pcsPerCarton || ""}
+                      onChange={event => updateProductLine(index, "pcsPerCarton", event.target.value)}
+                      placeholder="e.g. 50"
+                    />
+                  </div>
+
+                  <div className="pre-field">
                     <label>Package Type</label>
                     <input
                       value={line.packageType || ""}
@@ -1215,11 +1346,18 @@ export default function PreShipment({
 
         {isInvoice ? (
           <div className="pre-invoice-total">
-            <span>Invoice Total</span>
+            <span>
+              FOB {currentDraft.currency || "USD"}{" "}
+              {lines.reduce((sum, line) => sum + Number(line.lineTotal || 0), 0).toFixed(2)} ·{" "}
+              Freight {Number(currentDraft.freightCharges || 0).toFixed(2)} ·{" "}
+              Insurance {Number(currentDraft.insuranceCharges || 0).toFixed(2)}
+            </span>
             <strong>
-              {currentDraft.currency || "USD"}{" "}
-              {Number(
-                lines.reduce((sum, line) => sum + Number(line.lineTotal || 0), 0)
+              Total: {currentDraft.currency || "USD"}{" "}
+              {(
+                lines.reduce((sum, line) => sum + Number(line.lineTotal || 0), 0) +
+                Number(currentDraft.freightCharges || 0) +
+                Number(currentDraft.insuranceCharges || 0)
               ).toFixed(2)}
             </strong>
           </div>
@@ -1362,6 +1500,20 @@ export default function PreShipment({
             )}
           </div>
 
+          <div className="record-summary-strip">
+            <div className="record-summary-title">Already on record</div>
+            <div className="record-summary-grid">
+              <div><span>Buyer</span><strong>{getShipmentBuyer(shipment) || "—"}</strong></div>
+              <div><span>Goods</span><strong>{shipment.product || "—"}</strong></div>
+              <div><span>Value</span><strong>{shipment.currency || "USD"} {Number(shipment.value || 0).toLocaleString("en-IN")}</strong></div>
+              <div><span>Incoterm</span><strong>{shipment.incoterm ? shipment.incoterm.split(" - ")[0] : "—"}</strong></div>
+              <div><span>Payment</span><strong>{shipment.payment || "—"}</strong></div>
+              <div><span>Destination</span><strong>{shipment.country || "—"}</strong></div>
+              <div><span>Route</span><strong>{shipment.transport || "Sea"}</strong></div>
+              <div><span>Invoice No.</span><strong>{shipment.documents?.E10?.data?.invoiceNumber || "—"}</strong></div>
+            </div>
+          </div>
+
           {lcBlocked && (
             <div className="pre-message error" style={{ marginBottom: 14 }}>
               <AlertCircle size={17} />
@@ -1450,10 +1602,18 @@ export default function PreShipment({
                   Save Request Details
                 </button>
               ) : (
-                <button type="submit" className="pre-save-btn">
-                  <Save size={16} />
-                  Save Review Details
-                </button>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <button type="submit" className="pre-save-btn">
+                    <Save size={16} />
+                    Save Review Details
+                  </button>
+                  {currentStatus === "Uploaded" && (
+                    <button type="button" className="pre-save-btn" onClick={handleConfirm}>
+                      <CheckCircle2 size={16} />
+                      Confirm Document
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           </form>
