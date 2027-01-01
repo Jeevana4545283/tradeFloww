@@ -20,6 +20,8 @@ import {
 } from "lucide-react";
 
 import "./PaymentClosing.css";
+import SensitiveInput from "../common/SensitiveInput";
+import { isSensitiveField, maskSensitiveValue } from "../../utils/maskSensitive";
 import {
   COMPANY_STORAGE_KEY,
   CURRENCIES,
@@ -1073,6 +1075,13 @@ export default function PaymentClosing({
               </option>
             ))}
           </select>
+        ) : isSensitiveField(options.fieldName || label) ? (
+          <SensitiveInput
+            fieldName={options.fieldName || label}
+            value={value ?? ""}
+            onChange={(event) => onChange(event.target.value)}
+            placeholder={placeholder}
+          />
         ) : (
           <input
             type={type}
@@ -1303,7 +1312,7 @@ export default function PaymentClosing({
         <p>Pay to the order of <strong>{billData.bankName}</strong> (Payee / Negotiating Bank), SECOND of the same tenor and date being unpaid.</p>
         <p><strong>Drawn under LC:</strong> {billData.lcNumber || "—"} {billData.lcDate ? `dt ${formatDate(billData.lcDate)}` : ""} · <strong>Invoice:</strong> {billData.invoiceNumber}</p>
         <p><strong>To (Drawee / Issuing Bank):</strong> {billData.draweeBank || billData.buyerName} · <strong>Payment Type:</strong> {billData.paymentType} · <strong>Due Date:</strong> {formatDate(billData.dueDate)}</p>
-        <p><strong>For (Drawer):</strong> {billData.exporterName} (IEC: {billData.exporterIEC}) — Authorised Signatory: ____________________</p>
+        <p><strong>For (Drawer):</strong> {billData.exporterName} (IEC: {maskSensitiveValue(billData.exporterIEC, "iecNumber")}) — Authorised Signatory: ____________________</p>
 
         <hr style={{ margin: "22px 0" }} />
 
@@ -1312,7 +1321,7 @@ export default function PaymentClosing({
         <p>Pay to the order of <strong>{billData.bankName}</strong> (Payee / Negotiating Bank), FIRST of the same tenor and date being unpaid.</p>
         <p><strong>Drawn under LC:</strong> {billData.lcNumber || "—"} {billData.lcDate ? `dt ${formatDate(billData.lcDate)}` : ""} · <strong>Invoice:</strong> {billData.invoiceNumber}</p>
         <p><strong>To (Drawee / Issuing Bank):</strong> {billData.draweeBank || billData.buyerName} · <strong>Payment Type:</strong> {billData.paymentType} · <strong>Due Date:</strong> {formatDate(billData.dueDate)}</p>
-        <p><strong>For (Drawer):</strong> {billData.exporterName} (IEC: {billData.exporterIEC}) — Authorised Signatory: ____________________</p>
+        <p><strong>For (Drawer):</strong> {billData.exporterName} (IEC: {maskSensitiveValue(billData.exporterIEC, "iecNumber")}) — Authorised Signatory: ____________________</p>
       </div>
     </>
   );

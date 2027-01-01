@@ -408,6 +408,18 @@ const loadShipments = () => {
 // EMPTY SHIPMENT FORM
 // --------------------------------------------------
 
+const createEmptyOrder = () => ({
+  id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+  product: "",
+  description: "",
+  quantity: "",
+  unit: "MT",
+  unitPrice: "",
+  taxRate: "0",
+  taxAmount: "0.00",
+  totalAmount: ""
+});
+
 const emptyForm = {
   buyer: "",
   buyerContact: "",
@@ -432,7 +444,9 @@ const emptyForm = {
   insuranceByExporter: false,
   cooRequired: true,
   eInvoiceRequired: false,
-  productCertRequired: false
+  productCertRequired: false,
+  orders: [createEmptyOrder()],
+  uploadedDocuments: []
 };
 
 // --------------------------------------------------
@@ -448,7 +462,11 @@ export default function Export({ initialStage = null, onStageChange }) {
   const [search, setSearch] = useState("");
 
   const [showCreate, setShowCreate] = useState(false);
-  const [form, setForm] = useState(emptyForm);
+  const [form, setForm] = useState(() => ({
+    ...emptyForm,
+    orders: [createEmptyOrder()],
+    uploadedDocuments: []
+  }));
 
   const [showShipmentDetails, setShowShipmentDetails] =
     useState(false);
@@ -460,13 +478,18 @@ export default function Export({ initialStage = null, onStageChange }) {
   useEffect(() => {
     setActiveStage(initialStage);
 
-    setSelectedId(
-      initialStage && shipments.length > 0
-        ? shipments[0].id
-        : ""
-    );
+    if (initialStage) {
+      setSelectedId((currentId) =>
+        currentId && shipments.some((item) => item.id === currentId)
+          ? currentId
+          : shipments[0]?.id || ""
+      );
+    } else {
+      setSelectedId("");
+    }
 
     setShowShipmentDetails(false);
+    setShowCreate(false);
   }, [initialStage]);
 
   // ------------------------------------------------
@@ -713,8 +736,62 @@ export default function Export({ initialStage = null, onStageChange }) {
           ).trim()
         : form.destinationPort;
 
+    const normalizedOrders = (Array.isArray(form.orders) ? form.orders : [])
+      .filter((order) => String(order.product || "").trim())
+      .map((order) => {
+        const qty = Number(order.quantity || 0);
+        const price = Number(order.unitPrice || 0);
+        const taxPct = Number(order.taxRate || 0);
+        const base = Number.isFinite(qty * price) ? qty * price : 0;
+        const tax = Number.isFinite(taxPct) && taxPct > 0 ? (base * taxPct) / 100 : 0;
+        return {
+          ...order,
+          taxAmount: tax.toFixed(2),
+          totalAmount: (base + tax).toFixed(2)
+        };
+      });
+
+    const computedSubtotal = normalizedOrders.reduce(
+      (sum, order) => sum + (Number(order.quantity || 0) * Number(order.unitPrice || 0)),
+      0
+    );
+    const computedTaxTotal = normalizedOrders.reduce(
+      (sum, order) => sum + Number(order.taxAmount || 0),
+      0
+    );
+    const computedTotal = normalizedOrders.reduce(
+      (sum, order) => sum + Number(order.totalAmount || 0),
+      0
+    );
+
+    const summaryProduct =
+      normalizedOrders.length > 0
+        ? normalizedOrders.map((order) => order.product.trim()).join(", ")
+        : form.product;
+
+    const summaryQuantity =
+      normalizedOrders.length === 1
+        ? `${normalizedOrders[0].quantity} ${normalizedOrders[0].unit}`.trim()
+        : normalizedOrders.length > 1
+          ? normalizedOrders
+              .map((order) => `${order.quantity} ${order.unit}`.trim())
+              .join(", ")
+          : form.quantity;
+
+    const finalValue =
+      computedTotal > 0 ? computedTotal.toFixed(2) : form.value;
+
     const shipmentData = {
       ...form,
+      product: summaryProduct,
+      quantity: summaryQuantity,
+      subtotal: computedSubtotal.toFixed(2),
+      taxTotal: computedTaxTotal.toFixed(2),
+      value: finalValue,
+      orders: normalizedOrders,
+      uploadedDocuments: Array.isArray(form.uploadedDocuments)
+        ? form.uploadedDocuments
+        : [],
       date: shipmentDate,
       shipByDate: shipmentDate,
       destinationPort: finalDestinationPort
@@ -735,16 +812,32 @@ export default function Export({ initialStage = null, onStageChange }) {
       documents: {}
     };
 
-    setShipments((current) => [
-      shipment,
-      ...current
-    ]);
+    setShipments((current) => {
+      const updated = [shipment, ...current];
+      try {
+        localStorage.setItem(
+          "tradeflow-exports",
+          JSON.stringify(updated)
+        );
+      } catch (error) {
+        console.error("Unable to save shipments to localStorage:", error);
+        alert(
+          "Export created, but browser storage limit was reached while saving attached files. Try removing large files."
+        );
+      }
+      return updated;
+    });
 
     setSelectedId(shipment.id);
-    setActiveStage(null);
-    setShowShipmentDetails(true);
+    setActiveStage("setup");
+    onStageChange?.("setup");
+    setShowShipmentDetails(false);
 
-    setForm(emptyForm);
+    setForm({
+      ...emptyForm,
+      orders: [createEmptyOrder()],
+      uploadedDocuments: []
+    });
     setShowCreate(false);
   };
 
@@ -811,7 +904,14 @@ export default function Export({ initialStage = null, onStageChange }) {
 
   return (
     <>
-      {showShipmentDetails ? (
+      {showCreate ? (
+        <CreateExport
+          form={form}
+          setForm={setForm}
+          onClose={() => setShowCreate(false)}
+          onSubmit={createShipment}
+        />
+      ) : showShipmentDetails ? (
         <ShipmentDetails
           shipment={selected}
           onBack={() => setShowShipmentDetails(false)}
@@ -915,6 +1015,7 @@ export default function Export({ initialStage = null, onStageChange }) {
                     )
                   }
                   onBack={goToOverview}
+                  onNext={() => openStage("order")}
                 />
               )}
 
@@ -933,12 +1034,8 @@ export default function Export({ initialStage = null, onStageChange }) {
                     )
                   }
                   onBack={goToOverview}
-                  onPrevious={() =>
-                    setActiveStage("setup")
-                  }
-                  onNext={() =>
-                    setActiveStage("preshipment")
-                  }
+                  onPrevious={() => openStage("setup")}
+                  onNext={() => openStage("preshipment")}
                 />
               )}
 
@@ -957,12 +1054,8 @@ export default function Export({ initialStage = null, onStageChange }) {
                     )
                   }
                   onBack={goToOverview}
-                  onPrevious={() =>
-                    setActiveStage("order")
-                  }
-                  onNext={() =>
-                    setActiveStage("customs")
-                  }
+                  onPrevious={() => openStage("order")}
+                  onNext={() => openStage("customs")}
                 />
               )}
 
@@ -981,12 +1074,8 @@ export default function Export({ initialStage = null, onStageChange }) {
                     )
                   }
                   onBack={goToOverview}
-                  onPrevious={() =>
-                    setActiveStage("preshipment")
-                  }
-                  onNext={() =>
-                    setActiveStage("transport")
-                  }
+                  onPrevious={() => openStage("preshipment")}
+                  onNext={() => openStage("transport")}
                 />
               )}
 
@@ -1005,12 +1094,8 @@ export default function Export({ initialStage = null, onStageChange }) {
                     )
                   }
                   onBack={goToOverview}
-                  onPrevious={() =>
-                    setActiveStage("customs")
-                  }
-                  onNext={() =>
-                    setActiveStage("payment")
-                  }
+                  onPrevious={() => openStage("customs")}
+                  onNext={() => openStage("payment")}
                 />
               )}
 
@@ -1030,9 +1115,7 @@ export default function Export({ initialStage = null, onStageChange }) {
                     )
                   }
                   onBack={goToOverview}
-                  onPrevious={() =>
-                    setActiveStage("transport")
-                  }
+                  onPrevious={() => openStage("transport")}
                   onFinish={() => {
                     if (canFinishExport(selected)) {
                       goToOverview();
@@ -1375,17 +1458,6 @@ export default function Export({ initialStage = null, onStageChange }) {
               </table>
             </div>
           </div>
-
-          {/* CREATE EXPORT MODAL */}
-
-          {showCreate && (
-            <CreateExport
-              form={form}
-              setForm={setForm}
-              onClose={() => setShowCreate(false)}
-              onSubmit={createShipment}
-            />
-          )}
         </div>
       )}
     </>

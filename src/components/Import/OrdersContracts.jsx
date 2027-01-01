@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 
 import "./OrdersContracts.css";
+import SensitiveInput from "../common/SensitiveInput";
+import { isSensitiveField } from "../../utils/maskSensitive";
 import {
   CURRENCIES,
   COUNTRIES,
@@ -384,6 +386,13 @@ export default function OrdersContracts({
                     value={formData[field.name] || ""}
                     onChange={(e) => handleChange(field.name, e.target.value)}
                     placeholder={`Enter ${field.label.toLowerCase()}`}
+                  />
+                ) : isSensitiveField(field.name) ? (
+                  <SensitiveInput
+                    fieldName={field.name}
+                    value={formData[field.name] ?? ""}
+                    onChange={(e) => handleChange(field.name, e.target.value)}
+                    required={field.required}
                   />
                 ) : (
                   <input

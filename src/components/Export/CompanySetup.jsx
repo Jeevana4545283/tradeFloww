@@ -9,10 +9,13 @@ import {
   Landmark,
   Save,
   CheckCircle2,
-  ShieldCheck
+  ShieldCheck,
+  ChevronDown
 } from "lucide-react";
 
 import "./CompanySetup.css";
+import SensitiveInput from "../common/SensitiveInput";
+import { isSensitiveField } from "../../utils/maskSensitive";
 
 // --------------------------------------------------
 // INITIAL FORM DATA
@@ -393,11 +396,46 @@ function CompanySetup({
   shipment,
   shipmentId,
   onUpdateShipment,
-  onBack
+  onBack,
+  onNext
 }) {
   const [formData, setFormData] = useState(initialFormData);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [openSections, setOpenSections] = useState({ 0: true });
+
+  const toggleSection = (index) => {
+    setOpenSections((prev) => ({
+      ...prev,
+      [index]: !prev[index]
+    }));
+  };
+
+  const getSectionProgress = (section) => {
+    const visibleFields = section.fields.filter(
+      (field) =>
+        !field.name.startsWith("eic") ||
+        field.name === "eicApplicable" ||
+        formData.eicApplicable === "Yes"
+    );
+    const requiredFields = visibleFields.filter((f) => f.required);
+    const targetFields = requiredFields.length > 0 ? requiredFields : visibleFields;
+    const filled = targetFields.filter((f) =>
+      String(formData[f.name] ?? "").trim() !== ""
+    ).length;
+    const complete =
+      requiredFields.length > 0
+        ? requiredFields.every((f) => String(formData[f.name] ?? "").trim() !== "")
+        : filled === targetFields.length && targetFields.length > 0;
+    return {
+      filled,
+      total: targetFields.length,
+      complete,
+      hasMissingRequired: requiredFields.some(
+        (f) => String(formData[f.name] ?? "").trim() === ""
+      )
+    };
+  };
 
   // ------------------------------------------------
   // LOAD COMPANY DETAILS
@@ -458,6 +496,34 @@ function CompanySetup({
       return;
     }
 
+    // Validate required fields inside collapsed sections too.
+    const missingIndex = fieldSections.findIndex((section) =>
+      section.fields.some((field) => {
+        if (!field.required) return false;
+        if (
+          field.name !== "eicApplicable" &&
+          field.name.startsWith("eic") &&
+          formData.eicApplicable !== "Yes"
+        ) {
+          return false;
+        }
+        return String(formData[field.name] ?? "").trim() === "";
+      })
+    );
+
+    if (missingIndex !== -1) {
+      const missingSection = fieldSections[missingIndex];
+      const missingLabels = missingSection.fields
+        .filter((f) => f.required && String(formData[f.name] ?? "").trim() === "")
+        .map((f) => f.label)
+        .join(", ");
+      setOpenSections((prev) => ({ ...prev, [missingIndex]: true }));
+      alert(
+        `Please complete required fields in "${missingSection.title}": ${missingLabels}.`
+      );
+      return;
+    }
+
     setSaving(true);
 
     try {
@@ -475,6 +541,7 @@ function CompanySetup({
       }
 
       setSaved(true);
+      onNext?.();
     } catch (error) {
       console.error(
         "Unable to save company details:",
@@ -565,6 +632,16 @@ function CompanySetup({
               </option>
             ))}
           </select>
+        ) : isSensitiveField(field.name) ? (
+          <SensitiveInput
+            id={field.name}
+            name={field.name}
+            fieldName={field.name}
+            value={formData[field.name] || ""}
+            onChange={handleChange}
+            placeholder={field.placeholder || ""}
+            required={field.required}
+          />
         ) : (
           <input
             id={field.name}
@@ -617,16 +694,18 @@ function CompanySetup({
         </div>
 
         <div className="company-header-icon">
-          <Building2 size={25} />
+          <Building2 size={20} />
         </div>
       </div>
 
       <form onSubmit={handleSubmit}>
 
-        {/* COMPANY INFORMATION SECTIONS */}
+        {/* COMPANY INFORMATION ACCORDION SECTIONS */}
 
         {fieldSections.map((section, index) => {
           const SectionIcon = section.icon;
+          const isOpen = Boolean(openSections[index]);
+          const progress = getSectionProgress(section);
 
           const visibleFields = section.fields.filter(
             (field) =>
@@ -637,27 +716,56 @@ function CompanySetup({
 
           return (
             <section
-              className="company-form-section"
+              className={`company-form-section company-accordion-item ${
+                isOpen ? "is-open" : ""
+              }`}
               key={section.title}
             >
-              <div className="company-form-section-heading">
+              <button
+                type="button"
+                className="company-form-section-heading company-accordion-trigger"
+                onClick={() => toggleSection(index)}
+                aria-expanded={isOpen}
+              >
                 <div className="company-section-icon">
-                  <SectionIcon size={20} />
+                  <SectionIcon size={16} />
                 </div>
 
-                <div>
+                <div className="company-accordion-title">
                   <h2>{section.title}</h2>
                   <p>{section.description}</p>
                 </div>
 
-                <span className="company-section-number">
-                  {String(index + 1).padStart(2, "0")}
-                </span>
-              </div>
+                <div className="company-accordion-meta">
+                  <span
+                    className={`company-section-status ${
+                      progress.complete
+                        ? "status-complete"
+                        : progress.filled > 0
+                          ? "status-partial"
+                          : "status-empty"
+                    }`}
+                  >
+                    {progress.complete && <CheckCircle2 size={12} />}
+                    {progress.complete
+                      ? "Complete"
+                      : `${progress.filled}/${progress.total}`}
+                  </span>
 
-              <div className="company-form-grid">
-                {visibleFields.map(renderField)}
-              </div>
+                  <ChevronDown
+                    size={16}
+                    className={`company-accordion-chevron ${
+                      isOpen ? "rotated" : ""
+                    }`}
+                  />
+                </div>
+              </button>
+
+              {isOpen && (
+                <div className="company-form-grid">
+                  {visibleFields.map(renderField)}
+                </div>
+              )}
             </section>
           );
         })}

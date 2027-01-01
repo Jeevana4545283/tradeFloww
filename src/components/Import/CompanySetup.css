@@ -1,28 +1,28 @@
 
 .import-company-page {
   width: 100%;
-  min-height: 100vh;
-  padding: 28px 32px;
+  min-height: auto;
+  padding: 14px 18px 20px;
   background: #f7f9fb;
   color: #243342;
   font-family: inherit;
 }
 
 .import-company-header {
-  margin-bottom: 26px;
+  margin-bottom: 12px;
 }
 
 .import-company-back {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   border: none;
   background: transparent;
   color: #526477;
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  margin-bottom: 25px;
+  margin-bottom: 6px;
 }
 
 .import-company-back:hover {
@@ -33,19 +33,19 @@
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  gap: 20px;
+  gap: 14px;
 }
 
 .import-company-eyebrow {
   color: #0d9488;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 1.1px;
+  letter-spacing: 1px;
 }
 
 .import-company-heading h1 {
-  margin: 9px 0 6px;
-  font-size: 27px;
+  margin: 3px 0 2px;
+  font-size: 20px;
   font-weight: 700;
   color: #1e293b;
 }
@@ -53,21 +53,21 @@
 .import-company-heading p {
   margin: 0;
   color: #718096;
-  font-size: 14px;
+  font-size: 12px;
 }
 
 .import-company-step {
   color: #64748b;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
-  letter-spacing: 0.6px;
+  letter-spacing: 0.5px;
   white-space: nowrap;
 }
 
 .import-company-content {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 10px;
 }
 
 .import-company-intro {
@@ -97,58 +97,144 @@
 .import-company-section {
   background: #fff;
   border: 1px solid #e6ebf0;
-  border-radius: 9px;
-  padding: 23px 25px;
+  border-radius: 8px;
+  padding: 0;
+  overflow: hidden;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.import-company-section-heading {
+.import-accordion-item.is-open {
+  border-color: #cbd5e1;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.import-company-section .import-company-section-heading.import-accordion-trigger {
+  width: 100%;
   display: flex;
   align-items: center;
-  gap: 13px;
-  padding-bottom: 19px;
-  border-bottom: 1px solid #edf0f3;
-  margin-bottom: 22px;
+  gap: 10px;
+  padding: 10px 14px;
+  border: none;
+  border-bottom: 1px solid transparent;
+  margin-bottom: 0;
+  background: #ffffff;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease;
+}
+
+.import-company-section .import-company-section-heading.import-accordion-trigger:hover {
+  background: #f8fafc;
+}
+
+.import-accordion-item.is-open .import-company-section-heading.import-accordion-trigger {
+  background: #fbfcfd;
+  border-bottom-color: #edf0f3;
+}
+
+.import-accordion-title {
+  min-width: 0;
+  flex: 1;
+}
+
+.import-accordion-title h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: #1e293b;
+}
+
+.import-accordion-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.import-section-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.import-section-status.status-complete {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.import-section-status.status-partial {
+  background: #f0f9ff;
+  color: #0369a1;
+  border: 1px solid #bae6fd;
+}
+
+.import-section-status.status-empty {
+  background: #f1f5f9;
+  color: #64748b;
+  border: 1px solid #e2e8f0;
+}
+
+.import-accordion-chevron {
+  color: #94a3b8;
+  transition: transform 0.2s ease, color 0.15s ease;
+}
+
+.import-accordion-chevron.rotated {
+  transform: rotate(180deg);
+  color: #0d9488;
+}
+
+.import-company-fields {
+  padding: 12px 14px;
 }
 
 .import-company-section-icon {
-  width: 39px;
-  height: 39px;
+  width: 30px;
+  height: 30px;
   display: flex;
   justify-content: center;
   align-items: center;
   background: #e8f7f5;
   color: #0d9488;
-  border-radius: 7px;
+  border-radius: 6px;
 }
 
+.import-company-section-heading h2,
 .import-company-section-heading h3 {
-  margin: 0 0 4px;
+  margin: 0;
   color: #293b4c;
-  font-size: 15px;
+  font-size: 13.5px;
   font-weight: 650;
 }
 
 .import-company-section-heading p {
-  margin: 0;
+  margin: 1px 0 0;
   color: #8793a0;
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .import-company-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px 24px;
+  gap: 10px 14px;
 }
 
 .import-company-field {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
   min-width: 0;
 }
 
+.import-company-field > label,
 .import-company-field > span {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   color: #465666;
 }
@@ -160,14 +246,14 @@
 .import-company-field input,
 .import-company-field select {
   width: 100%;
-  height: 42px;
-  padding: 0 12px;
+  height: 34px;
+  padding: 0 10px;
   border: 1px solid #dce3e9;
-  border-radius: 6px;
+  border-radius: 5px;
   outline: none;
   background: #fff;
   color: #344454;
-  font-size: 13px;
+  font-size: 12.5px;
   font-family: inherit;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
@@ -179,7 +265,7 @@
 .import-company-field input:focus,
 .import-company-field select:focus {
   border-color: #0d9488;
-  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.09);
+  box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.10);
 }
 
 .import-company-actions {
@@ -187,15 +273,15 @@
   justify-content: flex-end;
   align-items: center;
   flex-wrap: wrap;
-  gap: 15px;
+  gap: 8px;
 }
 
 .import-company-success {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   color: #16835f;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
 }
 
@@ -204,14 +290,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 9px;
-  min-height: 42px;
-  padding: 0 20px;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 14px;
   border: none;
-  border-radius: 6px;
+  border-radius: 5px;
   background: #0d9488;
   color: #fff;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
   transition: background 0.2s;

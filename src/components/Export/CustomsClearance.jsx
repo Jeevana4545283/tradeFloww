@@ -19,10 +19,14 @@ import {
   Printer,
   Download,
   Building2,
-  ClipboardList
+  ClipboardList,
+  Mail
 } from "lucide-react";
 
 import "./CustomsClearance.css";
+import SensitiveInput from "../common/SensitiveInput";
+import EmailComposeModal from "../common/EmailComposeModal";
+import { isSensitiveField } from "../../utils/maskSensitive";
 import {
   BROKER_STORAGE_KEY,
   COMPANY_STORAGE_KEY,
@@ -284,6 +288,7 @@ const getInitialData = (docId, shipment) => {
 
 export default function CustomsClearance({
   shipment,
+  onUpdateShipment,
   onUpdateDocument,
   onBack,
   onPrevious,
@@ -294,6 +299,7 @@ export default function CustomsClearance({
   const [attachments, setAttachments] = useState({});
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState("success");
+  const [emailModal, setEmailModal] = useState(null);
 
   const activeDocument = DOCUMENTS[activeIndex];
   const ActiveIcon = activeDocument.icon;
@@ -896,6 +902,7 @@ export default function CustomsClearance({
 
     if (saved) {
       showMessage("Shipping Bill confirmed. LEO is recorded as Granted.");
+      onNext?.();
     }
   };
 
@@ -1379,6 +1386,12 @@ export default function CustomsClearance({
                       <label>{label}{name === "exporterName" || name === "iecNumber" || name === "authorisedPerson" ? <span className="customs-required"> *</span> : null}</label>
                       {type === "textarea" ? (
                         <textarea rows={2} value={currentForm[name] || ""} onChange={event => updateField(name, event.target.value)} />
+                      ) : isSensitiveField(name) ? (
+                        <SensitiveInput
+                          fieldName={name}
+                          value={currentForm[name] || ""}
+                          onChange={event => updateField(name, event.target.value)}
+                        />
                       ) : (
                         <input type={type || "text"} value={currentForm[name] || ""} onChange={event => updateField(name, event.target.value)} />
                       )}
@@ -1473,6 +1486,12 @@ export default function CustomsClearance({
                             <option key={option}>{option}</option>
                           ))}
                         </select>
+                      ) : isSensitiveField(name) ? (
+                        <SensitiveInput
+                          fieldName={name}
+                          value={currentForm[name] || ""}
+                          onChange={event => updateField(name, event.target.value)}
+                        />
                       ) : (
                         <input type={type || "text"} value={currentForm[name] || ""} onChange={event => updateField(name, event.target.value)} />
                       )}
@@ -1543,6 +1562,12 @@ export default function CustomsClearance({
                             currentForm[name]
                           ).map(option => <option key={option}>{option}</option>)}
                         </select>
+                      ) : isSensitiveField(name) ? (
+                        <SensitiveInput
+                          fieldName={name}
+                          value={currentForm[name] || ""}
+                          onChange={event => updateField(name, event.target.value)}
+                        />
                       ) : (
                         <input type={type || "text"} min={type === "number" ? "0" : undefined} value={currentForm[name] || ""} onChange={event => updateField(name, event.target.value)} />
                       )}
@@ -1609,8 +1634,135 @@ export default function CustomsClearance({
               </button>
             </div>
           )}
+
+          {/* AI DOCUMENT VALIDATION / COMPARISON CHECK (E17C & E17) */}
+          {(activeDocument.id === "E17C" || activeDocument.id === "E17") && (() => {
+            const norm = v => String(v ?? "").trim().toLowerCase();
+            const checks = [
+              { label: "Buyer / Consignee", ref: shipment?.buyer || "", curr: currentForm.buyerName || "" },
+              { label: "Destination Country", ref: shipment?.country || "", curr: currentForm.destinationCountry || "" },
+              { label: "Invoice Number", ref: invoice?.invoiceNumber || "", curr: currentForm.invoiceNumber || "" },
+              { label: "Invoice Value", ref: String(invoice?.invoiceTotal || shipment?.value || ""), curr: String(currentForm.invoiceValue || "") },
+              { label: "Currency", ref: invoice?.currency || shipment?.currency || "", curr: currentForm.currency || "" }
+            ].filter(row => row.ref || row.curr);
+            const mismatchCount = checks.filter(row => norm(row.ref) !== norm(row.curr)).length;
+
+            return (
+              <div className="tf-comm-panel">
+                <h4>Document Comparison Check (AI Validation Preview)</h4>
+                <p>
+                  Compares this {activeDocument.name} against earlier Commercial Invoice (E10) and shipment details.
+                  {mismatchCount > 0
+                    ? ` ${mismatchCount} difference(s) found — review before approving.`
+                    : " All checked fields match."}
+                </p>
+                <table className="tf-diff-table">
+                  <thead>
+                    <tr>
+                      <th>Field</th>
+                      <th>Invoice / Shipment</th>
+                      <th>Current Document</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {checks.map(row => {
+                      const matches = norm(row.ref) === norm(row.curr);
+                      return (
+                        <tr key={row.label}>
+                          <td><strong>{row.label}</strong></td>
+                          <td>{row.ref || "—"}</td>
+                          <td>{row.curr || "—"}</td>
+                          <td>
+                            <span className={`tf-diff-badge ${matches ? "tf-diff-match" : "tf-diff-mismatch"}`}>
+                              {matches ? "Match" : "Difference"}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })()}
+
+          {/* CHA COMMUNICATION PANEL */}
+          <div className="tf-comm-panel">
+            <h4>CHA (Customs Broker) Communication</h4>
+            <p>
+              Request quotations or share the authorisation letter and export document package with your customs broker.
+            </p>
+            <div className="tf-comm-actions">
+              <button
+                type="button"
+                className="customs-secondary-btn"
+                onClick={() =>
+                  setEmailModal({
+                    title: "Request CHA Quotation",
+                    defaultSubject: `Customs Clearance Quotation Request — ${shipment?.id || ""}`,
+                    defaultBody: `Dear CHA Team,\n\nPlease share your customs clearance quotation for export shipment ${shipment?.id || ""}.\n\nProduct: ${shipment?.product || "—"}\nQuantity: ${shipment?.quantity || "—"}\nPort: ${currentForm.portName || currentForm.portOfLoading || "—"}\nDestination: ${shipment?.country || "—"}\nIncoterm: ${shipment?.incoterm || "—"}\n\nThank you.`,
+                    attachments: []
+                  })
+                }
+              >
+                <Mail size={15} /> Request CHA Quote
+              </button>
+
+              <button
+                type="button"
+                className="customs-primary-btn"
+                onClick={() =>
+                  setEmailModal({
+                    title: "Share Authorisation & Export Package with CHA",
+                    defaultSubject: `Export Clearance Package — ${shipment?.id || ""}`,
+                    defaultBody: `Dear ${currentForm.chaName || "CHA Team"},\n\nPlease find the export clearance package for shipment ${shipment?.id || ""}. Kindly prepare and share the Shipping Bill Checklist (E17C) for our approval.\n\nBuyer: ${shipment?.buyer || "—"}\nInvoice: ${invoice?.invoiceNumber || "—"}\nDestination: ${shipment?.country || "—"}\n\nThank you.`,
+                    attachments: [
+                      "CHA Authorisation Letter (E16)",
+                      "Commercial Invoice (E10)",
+                      "Packing List (E11)",
+                      ...(shipment?.cooRequired !== false ? ["Certificate of Origin (E15)"] : [])
+                    ]
+                  })
+                }
+              >
+                <Mail size={15} /> Share Export Package
+              </button>
+            </div>
+
+            {Array.isArray(shipment?.communications) &&
+              shipment.communications.filter(c => /cha|customs|clearance/i.test(c.subject)).length > 0 && (
+                <div className="tf-comm-history">
+                  {shipment.communications
+                    .filter(c => /cha|customs|clearance/i.test(c.subject))
+                    .slice(0, 3)
+                    .map(comm => (
+                      <div className="tf-comm-history-item" key={comm.id}>
+                        <span><strong>{comm.subject}</strong> → {comm.to}</span>
+                        <small>{new Date(comm.sentAt).toLocaleString()}</small>
+                      </div>
+                    ))}
+                </div>
+              )}
+          </div>
         </main>
       </div>
+
+      {emailModal && (
+        <EmailComposeModal
+          title={emailModal.title}
+          defaultSubject={emailModal.defaultSubject}
+          defaultBody={emailModal.defaultBody}
+          attachments={emailModal.attachments}
+          onClose={() => setEmailModal(null)}
+          onSend={(log) => {
+            onUpdateShipment?.({
+              communications: [log, ...(shipment?.communications || [])]
+            });
+            showMessage("CHA email logged to shipment communication history.");
+          }}
+        />
+      )}
 
       <footer className="customs-footer">
         <button type="button" className="customs-nav-btn" onClick={onPrevious}>

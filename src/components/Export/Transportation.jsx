@@ -17,10 +17,17 @@ import {
   Trash2,
   AlertCircle,
   ShieldCheck,
-  PackageCheck
+  PackageCheck,
+  Mail,
+  Download
 } from "lucide-react";
 
 import "./Transportation.css";
+import EmailComposeModal from "../common/EmailComposeModal";
+import {
+  downloadShippingInstructionsPdf,
+  printShippingInstructions
+} from "../../utils/shippingInstructionsPdf";
 import {
   COMPANY_STORAGE_KEY,
   PORTS,
@@ -166,6 +173,12 @@ const getTransportDefaults = shipment => {
     ewayBillDate: "",
     vehicleNumber: "",
     ewayValidUntil: "",
+    ewayPlaceOfDelivery: "",
+    ewayTransporterName: "",
+    ewayTransportMode: "Road",
+    ewayTransportDocNo: "",
+    consigneeAddress: invoice.buyerAddress || "",
+    notifyPartyAddress: invoice.buyerAddress || "",
     iataCode: "",
     shipperRef: "",
     volumeWeight: "",
@@ -189,7 +202,9 @@ const airDocument = {
     { name: "shipperName", label: "Shipper Name", required: true },
     { name: "shipperAddress", label: "Shipper Address", type: "textarea" },
     { name: "consigneeName", label: "Consignee Name", required: true },
+    { name: "consigneeAddress", label: "Consignee Address", type: "textarea", required: true },
     { name: "notifyParty", label: "Notify Party" },
+    { name: "notifyPartyAddress", label: "Notify Party Address", type: "textarea", required: true },
     { name: "shippingCompany", label: "Airline / Freight Forwarder" },
     { name: "originAirport", label: "Airport of Departure", type: "select", options: AIRPORTS, required: true },
     { name: "destinationAirport", label: "Airport of Destination", type: "select", options: AIRPORTS, required: true },
@@ -245,7 +260,9 @@ const seaDocument = {
     { name: "shipperName", label: "Shipper Name", required: true },
     { name: "shipperAddress", label: "Shipper Address", type: "textarea" },
     { name: "consigneeName", label: "Consignee Name", required: true },
+    { name: "consigneeAddress", label: "Consignee Address", type: "textarea", required: true },
     { name: "notifyParty", label: "Notify Party" },
+    { name: "notifyPartyAddress", label: "Notify Party Address", type: "textarea", required: true },
     { name: "shippingCompany", label: "Shipping Line", required: true },
     { name: "portOfLoading", label: "Port of Loading", type: "select", options: PORTS, required: true },
     { name: "portOfDischarge", label: "Port of Discharge", type: "select", options: PORTS, required: true },
@@ -271,8 +288,12 @@ const seaDocument = {
     { name: "blReleaseInstruction", label: "B/L Release Instruction" },
     { name: "ewayBillNumber", label: "E-way Bill Number (2-03)" },
     { name: "ewayBillDate", label: "E-way Bill Date", type: "date" },
-    { name: "vehicleNumber", label: "Truck / Vehicle Number" },
     { name: "ewayValidUntil", label: "E-way Bill Valid Until", type: "date" },
+    { name: "ewayPlaceOfDelivery", label: "Place of Delivery (PIN Code)" },
+    { name: "ewayTransporterName", label: "Transporter Name" },
+    { name: "vehicleNumber", label: "Truck / Vehicle Number" },
+    { name: "ewayTransportMode", label: "Mode of Transport", type: "select", options: ["Road", "Rail", "Air", "Ship"] },
+    { name: "ewayTransportDocNo", label: "Transport Document No." },
     { name: "draftApprovalEmail", label: "Draft B/L Approval Email", type: "email" },
     { name: "specialInstructions", label: "Special Shipping Instructions", type: "textarea" },
     { name: "departureDate", label: "Requested Departure Date", type: "date" }
@@ -303,6 +324,7 @@ const seaDocument = {
 
 export default function Transportation({
   shipment,
+  onUpdateShipment,
   onUpdateDocument,
   onBack,
   onPrevious,
@@ -341,6 +363,69 @@ export default function Transportation({
   const [attachment, setAttachment] = useState(null);
   const [savedMessage, setSavedMessage] = useState("");
   const [messageType, setMessageType] = useState("success");
+  const [emailModal, setEmailModal] = useState(null);
+  const [quoteForm, setQuoteForm] = useState({
+    forwarder: "",
+    rate: "",
+    currency: shipment?.currency || "USD",
+    transitDays: "",
+    validUntil: "",
+    remarks: ""
+  });
+
+  const freightQuotes = Array.isArray(shipment?.freightQuotes)
+    ? shipment.freightQuotes
+    : [];
+
+  const lowestQuoteId = freightQuotes.reduce((best, q) => {
+    const rate = Number(q.rate);
+    if (!Number.isFinite(rate) || rate <= 0) return best;
+    if (!best) return q.id;
+    const bestRate = Number(
+      freightQuotes.find(item => item.id === best)?.rate || Infinity
+    );
+    return rate < bestRate ? q.id : best;
+  }, null);
+
+  const handleAddQuote = () => {
+    if (!quoteForm.forwarder.trim() || !Number(quoteForm.rate)) {
+      showMessage("Enter forwarder name and freight rate to add a quote.", "error");
+      return;
+    }
+    const newQuote = {
+      ...quoteForm,
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      selected: false
+    };
+    onUpdateShipment?.({
+      freightQuotes: [...freightQuotes, newQuote]
+    });
+    setQuoteForm({
+      forwarder: "",
+      rate: "",
+      currency: shipment?.currency || "USD",
+      transitDays: "",
+      validUntil: "",
+      remarks: ""
+    });
+    showMessage("Freight forwarder quotation added.");
+  };
+
+  const handleSelectQuote = quoteId => {
+    onUpdateShipment?.({
+      freightQuotes: freightQuotes.map(q => ({
+        ...q,
+        selected: q.id === quoteId
+      }))
+    });
+    showMessage("Selected freight forwarder quote saved.");
+  };
+
+  const handleRemoveQuote = quoteId => {
+    onUpdateShipment?.({
+      freightQuotes: freightQuotes.filter(q => q.id !== quoteId)
+    });
+  };
 
   const expectedOrderTotal = getExpectedOrderTotal(shipment);
   const totalPaid = getTotalPaidAmount(shipment);
@@ -628,6 +713,29 @@ export default function Transportation({
     }
   };
 
+  const handleDownloadInstructionsPdf = () => {
+    if (lcBlocked) {
+      showMessage(
+        "Receive, review and confirm the Letter of Credit (E09) before downloading Shipping Instructions.",
+        "error"
+      );
+      return;
+    }
+
+    if (!validateInstructionFields()) return;
+
+    if (isSea && loadingAtCFS && !leoGranted) {
+      showMessage(
+        "CFS loading instructions cannot proceed until LEO is granted.",
+        "error"
+      );
+      return;
+    }
+
+    downloadShippingInstructionsPdf(instructionData, containers, shipment, isSea);
+    showMessage("Shipping Instructions PDF downloaded.");
+  };
+
   const handlePrintInstructions = () => {
     if (lcBlocked) {
       showMessage(
@@ -647,7 +755,7 @@ export default function Transportation({
       return;
     }
 
-    window.print();
+    printShippingInstructions(instructionData, containers, shipment, isSea);
   };
 
   const handleSaveReview = event => {
@@ -811,6 +919,7 @@ export default function Transportation({
 
     if (success) {
       showMessage(`${activeDocument.name} confirmed successfully.`);
+      onNext?.();
     }
   };
 
@@ -1469,6 +1578,166 @@ export default function Transportation({
               Next: Payment & Closing <ArrowRight size={16} />
             </button>
           </div>
+          <div className="tf-comm-panel">
+            <h4>Freight Forwarder Quotations & Communication</h4>
+            <p>
+              Request quotes, compare forwarder rates side-by-side, select the best option, and send shipping instructions.
+            </p>
+            <div className="tf-comm-actions" style={{ marginBottom: 12 }}>
+              <button
+                type="button"
+                className="transport-nav-btn"
+                onClick={() =>
+                  setEmailModal({
+                    title: "Request Freight Forwarder Quotation",
+                    defaultSubject: `Freight Quotation Request (${transportMode}) — ${shipment?.id || ""}`,
+                    defaultBody: `Dear Freight Team,\n\nPlease share your best ${transportMode} freight quotation for export shipment ${shipment?.id || ""}.\n\nProduct: ${shipment?.product || "—"}\nQuantity: ${shipment?.quantity || "—"}\nDestination: ${shipment?.country || "—"}${shipment?.destinationPort ? ` (${shipment.destinationPort})` : ""}\nIncoterm: ${shipment?.incoterm || "—"}\n\nThank you.`,
+                    attachments: ["Packing List (E11)"]
+                  })
+                }
+              >
+                <Mail size={15} /> Request Quote via Email
+              </button>
+
+              <button
+                type="button"
+                className="transport-save-btn"
+                onClick={() =>
+                  setEmailModal({
+                    title: "Send Shipping Instructions",
+                    defaultSubject: `Shipping Instructions — ${shipment?.id || ""}`,
+                    defaultBody: `Dear Freight Forwarder,\n\nPlease find the shipping instructions and booking references for export shipment ${shipment?.id || ""}.\n\nBuyer: ${shipment?.buyer || "—"}\nDestination: ${shipment?.destinationPort || shipment?.country || "—"}\nMode: ${transportMode}\n\nThank you.`,
+                    attachments: [
+                      "Shipping Instructions",
+                      "Commercial Invoice (E10)",
+                      "Packing List (E11)",
+                      "Shipping Bill (E17)"
+                    ]
+                  })
+                }
+              >
+                <Mail size={15} /> Send Shipping Instructions
+              </button>
+            </div>
+
+            <div className="tf-invoice-table-wrap" style={{ marginBottom: 10 }}>
+              <table className="tf-invoice-table" style={{ minWidth: 660 }}>
+                <thead>
+                  <tr>
+                    <th>Forwarder Name</th>
+                    <th>Rate</th>
+                    <th>Currency</th>
+                    <th>Transit Days</th>
+                    <th>Valid Until</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>
+                      <input
+                        placeholder="Forwarder name"
+                        value={quoteForm.forwarder}
+                        onChange={e => setQuoteForm(p => ({ ...p, forwarder: e.target.value }))}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        placeholder="0.00"
+                        value={quoteForm.rate}
+                        onChange={e => setQuoteForm(p => ({ ...p, rate: e.target.value }))}
+                      />
+                    </td>
+                    <td>
+                      <select
+                        value={quoteForm.currency}
+                        onChange={e => setQuoteForm(p => ({ ...p, currency: e.target.value }))}
+                      >
+                        {CURRENCIES.map(c => <option key={c}>{c}</option>)}
+                      </select>
+                    </td>
+                    <td>
+                      <input
+                        type="number"
+                        min="1"
+                        placeholder="Days"
+                        value={quoteForm.transitDays}
+                        onChange={e => setQuoteForm(p => ({ ...p, transitDays: e.target.value }))}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="date"
+                        value={quoteForm.validUntil}
+                        onChange={e => setQuoteForm(p => ({ ...p, validUntil: e.target.value }))}
+                      />
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="transport-save-btn"
+                        style={{ padding: "6px 10px", fontSize: 12 }}
+                        onClick={handleAddQuote}
+                      >
+                        <Plus size={14} /> Add
+                      </button>
+                    </td>
+                  </tr>
+                  {freightQuotes.map(q => (
+                    <tr key={q.id}>
+                      <td>
+                        <strong>{q.forwarder}</strong>{" "}
+                        {q.id === lowestQuoteId && (
+                          <span className="tf-diff-badge tf-diff-match">Lowest</span>
+                        )}
+                      </td>
+                      <td>{Number(q.rate || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
+                      <td>{q.currency}</td>
+                      <td>{q.transitDays ? `${q.transitDays} days` : "—"}</td>
+                      <td>{q.validUntil || "—"}</td>
+                      <td style={{ display: "flex", gap: 6 }}>
+                        <button
+                          type="button"
+                          className="transport-nav-btn"
+                          style={{ padding: "4px 8px", fontSize: 11.5 }}
+                          onClick={() => handleSelectQuote(q.id)}
+                        >
+                          {q.selected ? "Selected" : "Select"}
+                        </button>
+                        <button
+                          type="button"
+                          className="export-order-remove-btn"
+                          style={{ padding: "4px 7px" }}
+                          onClick={() => handleRemoveQuote(q.id)}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {emailModal && (
+            <EmailComposeModal
+              title={emailModal.title}
+              defaultSubject={emailModal.defaultSubject}
+              defaultBody={emailModal.defaultBody}
+              attachments={emailModal.attachments}
+              onClose={() => setEmailModal(null)}
+              onSend={(log) => {
+                onUpdateShipment?.({
+                  communications: [log, ...(shipment?.communications || [])]
+                });
+                showMessage("Freight forwarder email logged.");
+              }}
+            />
+          )}
           {savedMessage && (
             <div className={`transport-success-message ${messageType === "error" ? "transport-error-message" : ""}`}>
               {messageType === "error" ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}
@@ -1609,8 +1878,11 @@ export default function Transportation({
                       <button type="submit" className="transport-secondary-btn">
                         <Save size={16} /> Save Instructions
                       </button>
+                      <button type="button" className="transport-save-btn" onClick={handleDownloadInstructionsPdf}>
+                        <Download size={16} /> Download PDF
+                      </button>
                       <button type="button" className="transport-save-btn" onClick={handlePrintInstructions}>
-                        <Printer size={16} /> Print / Save as PDF
+                        <Printer size={16} /> Print
                       </button>
                     </div>
                   </div>

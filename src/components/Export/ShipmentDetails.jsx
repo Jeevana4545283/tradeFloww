@@ -26,27 +26,27 @@ import {
 } from "./exportConstants";
 
 const DOC_META = [
-  { id: "E05", name: "Quotation (Optional)", stage: "order", numberKey: "quotationNumber", dateKey: "quotationDate", valueKey: "totalAmount" },
-  { id: "E06", name: "Purchase Order", stage: "order", numberKey: "poNumber", dateKey: "poDate", valueKey: "totalAmount" },
-  { id: "E06OC", name: "Order Confirmation", stage: "order", numberKey: "confirmationRef", dateKey: "confirmationDate", valueKey: "totalAmount" },
-  { id: "E07", name: "Proforma Invoice", stage: "order", numberKey: "invoiceNumber", dateKey: "invoiceDate", valueKey: "invoiceTotal" },
-  { id: "E08", name: "Export Sales Contract (Optional)", stage: "order", numberKey: "contractNumber", dateKey: "contractDate", valueKey: "totalAmount" },
-  { id: "E09", name: "Letter of Credit", stage: "order", numberKey: "lcNumber", dateKey: "lcDate", valueKey: "lcAmount" },
-  { id: "E10", name: "Commercial Invoice", stage: "preshipment", numberKey: "invoiceNumber", dateKey: "invoiceDate", valueKey: "invoiceTotal" },
-  { id: "E10E", name: "E-invoice (IRN)", stage: "preshipment", numberKey: "irn", dateKey: "ackDate", valueKey: "" },
-  { id: "E11", name: "Packing List", stage: "preshipment", numberKey: "packingListNumber", dateKey: "packingDate", valueKey: "" },
-  { id: "E12", name: "Booking Confirmation", stage: "preshipment", numberKey: "bookingNumber", dateKey: "departureDate", valueKey: "" },
-  { id: "E13", name: "Pre-shipment Inspection Certificate", stage: "preshipment", numberKey: "inspectionNumber", dateKey: "inspectionDate", valueKey: "" },
-  { id: "E14", name: "Marine Cargo Insurance Certificate", stage: "preshipment", numberKey: "policyNumber", dateKey: "policyDate", valueKey: "insuredValue" },
-  { id: "E15", name: "Certificate of Origin", stage: "preshipment", numberKey: "certificateNumber", dateKey: "issueDate", valueKey: "" },
-  { id: "E15P", name: "Product-specific Certificates", stage: "preshipment", numberKey: "certificateNumber", dateKey: "issueDate", valueKey: "" },
-  { id: "E16", name: "CHA Authorisation Letter", stage: "customs", numberKey: "letterNumber", dateKey: "letterDate", valueKey: "" },
-  { id: "E17C", name: "Shipping Bill Checklist", stage: "customs", numberKey: "invoiceNumber", dateKey: "invoiceDate", valueKey: "invoiceValue" },
-  { id: "E17", name: "Shipping Bill", stage: "customs", numberKey: "shippingBillNumber", dateKey: "shippingBillDate", valueKey: "invoiceValue" },
-  { id: "E18", name: "Air Waybill (AWB)", stage: "transport", numberKey: "awbNumber", dateKey: "awbDate", valueKey: "" },
-  { id: "E19", name: "Ocean Bill of Lading", stage: "transport", numberKey: "blNumber", dateKey: "blDate", valueKey: "" },
-  { id: "E20", name: "Bill of Exchange", stage: "payment", numberKey: "billNumber", dateKey: "billDate", valueKey: "billAmount" },
-  { id: "E21", name: "e-BRC (Payment Realisation)", stage: "payment", numberKey: "ebrcNumber", dateKey: "realisationDate", valueKey: "realisedAmount" }
+  { id: "E05", name: "Quotation (Optional)", stage: "order", action: "Create", numberKey: "quotationNumber", dateKey: "quotationDate", valueKey: "totalAmount" },
+  { id: "E06", name: "Purchase Order", stage: "order", action: "Receive", numberKey: "poNumber", dateKey: "poDate", valueKey: "totalAmount" },
+  { id: "E06OC", name: "Order Confirmation", stage: "order", action: "Create", numberKey: "confirmationRef", dateKey: "confirmationDate", valueKey: "totalAmount" },
+  { id: "E07", name: "Proforma Invoice", stage: "order", action: "Create", numberKey: "invoiceNumber", dateKey: "invoiceDate", valueKey: "invoiceTotal" },
+  { id: "E08", name: "Export Sales Contract (Optional)", stage: "order", action: "Create", numberKey: "contractNumber", dateKey: "contractDate", valueKey: "totalAmount" },
+  { id: "E09", name: "Letter of Credit", stage: "order", action: "Receive", numberKey: "lcNumber", dateKey: "lcDate", valueKey: "lcAmount" },
+  { id: "E10", name: "Commercial Invoice", stage: "preshipment", action: "Create", numberKey: "invoiceNumber", dateKey: "invoiceDate", valueKey: "invoiceTotal" },
+  { id: "E10E", name: "E-invoice (IRN)", stage: "preshipment", action: "Receive", numberKey: "irn", dateKey: "ackDate", valueKey: "" },
+  { id: "E11", name: "Packing List", stage: "preshipment", action: "Create", numberKey: "packingListNumber", dateKey: "packingDate", valueKey: "" },
+  { id: "E12", name: "Booking Confirmation", stage: "preshipment", action: "Receive", numberKey: "bookingNumber", dateKey: "departureDate", valueKey: "" },
+  { id: "E13", name: "Pre-shipment Inspection Certificate", stage: "preshipment", action: "Receive", numberKey: "inspectionNumber", dateKey: "inspectionDate", valueKey: "" },
+  { id: "E14", name: "Marine Cargo Insurance Certificate", stage: "preshipment", action: "Receive", numberKey: "policyNumber", dateKey: "policyDate", valueKey: "insuredValue" },
+  { id: "E15", name: "Certificate of Origin", stage: "preshipment", action: "Receive", numberKey: "certificateNumber", dateKey: "issueDate", valueKey: "" },
+  { id: "E15P", name: "Product-specific Certificates", stage: "preshipment", action: "Receive", numberKey: "certificateNumber", dateKey: "issueDate", valueKey: "" },
+  { id: "E16", name: "CHA Authorisation Letter", stage: "customs", action: "Send", numberKey: "letterNumber", dateKey: "letterDate", valueKey: "" },
+  { id: "E17C", name: "Shipping Bill Checklist", stage: "customs", action: "Create", numberKey: "invoiceNumber", dateKey: "invoiceDate", valueKey: "invoiceValue" },
+  { id: "E17", name: "Shipping Bill", stage: "customs", action: "Receive", numberKey: "shippingBillNumber", dateKey: "shippingBillDate", valueKey: "invoiceValue" },
+  { id: "E18", name: "Air Waybill (AWB)", stage: "transport", action: "Receive", numberKey: "awbNumber", dateKey: "awbDate", valueKey: "" },
+  { id: "E19", name: "Ocean Bill of Lading", stage: "transport", action: "Receive", numberKey: "blNumber", dateKey: "blDate", valueKey: "" },
+  { id: "E20", name: "Bill of Exchange", stage: "payment", action: "Create", numberKey: "billNumber", dateKey: "billDate", valueKey: "billAmount" },
+  { id: "E21", name: "e-BRC (Payment Realisation)", stage: "payment", action: "Receive", numberKey: "ebrcNumber", dateKey: "realisationDate", valueKey: "realisedAmount" }
 ];
 
 const WORKFLOW_STAGES = [
@@ -232,6 +232,7 @@ function ShipmentDetails({
                 <tr style={{ textAlign: "left", borderBottom: "1px solid #e2e8f0" }}>
                   <th style={{ padding: "10px 8px" }}>Code</th>
                   <th style={{ padding: "10px 8px" }}>Document</th>
+                  <th style={{ padding: "10px 8px" }}>Action</th>
                   <th style={{ padding: "10px 8px" }}>Number</th>
                   <th style={{ padding: "10px 8px" }}>Date</th>
                   <th style={{ padding: "10px 8px" }}>Value</th>
@@ -262,6 +263,11 @@ function ShipmentDetails({
                     <tr key={doc.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
                       <td style={{ padding: "10px 8px" }}><strong>{doc.id}</strong></td>
                       <td style={{ padding: "10px 8px" }}>{doc.name}</td>
+                      <td style={{ padding: "10px 8px" }}>
+                        <span className={`tf-action-badge tf-action-${(doc.action || "receive").toLowerCase()}`}>
+                          {doc.action || "Receive"}
+                        </span>
+                      </td>
                       <td style={{ padding: "10px 8px" }}>{displayNo}</td>
                       <td style={{ padding: "10px 8px" }}>{docDate || "—"}</td>
                       <td style={{ padding: "10px 8px" }}>{docVal}</td>

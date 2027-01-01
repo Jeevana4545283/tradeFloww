@@ -20,14 +20,29 @@ import {
   RefreshCw,
   Plus,
   Trash2,
-  Printer
+  Printer,
+  Mail,
+  Download
 } from "lucide-react";
 
 import "./PreShipment.css";
+import CargoInsurance from "./CargoInsurance";
+import SensitiveInput from "../common/SensitiveInput";
+import EmailComposeModal from "../common/EmailComposeModal";
+import { isSensitiveField } from "../../utils/maskSensitive";
+import {
+  downloadCommercialInvoicePdf,
+  printCommercialInvoice
+} from "../../utils/commercialInvoicePdf";
+import {
+  downloadPackingListPdf,
+  printPackingList
+} from "../../utils/packingListPdf";
 import {
   CURRENCIES,
   COUNTRIES,
   PORTS,
+  INCOTERMS,
   CONTAINER_SIZES,
   withCurrentOption,
   todayISO,
@@ -36,8 +51,7 @@ import {
   isLetterOfCredit,
   isLCConfirmed,
   isAdvancePayment,
-  hasAnyPaymentRecorded,
-  isInsuranceRequiredByExporter
+  hasAnyPaymentRecorded
 } from "./exportConstants";
 
 // ==========================================
@@ -120,6 +134,14 @@ const exporterFields = [
   { name: "exporterPAN", label: "PAN Number" }
 ];
 
+// Commercial Invoice keeps GSTIN but drops PAN; Packing List drops both PAN and GSTIN.
+const exporterFieldsInvoice = exporterFields.filter(
+  field => field.name !== "exporterPAN"
+);
+const exporterFieldsPacking = exporterFields.filter(
+  field => field.name !== "exporterPAN" && field.name !== "exporterGSTIN"
+);
+
 const createdDocuments = [
   {
     id: "E10",
@@ -133,12 +155,13 @@ const createdDocuments = [
       { name: "invoiceDate", label: "Invoice Date", type: "date", required: true },
       { name: "buyerOrderNo", label: "Buyer's Order No. & Date" },
       { name: "lcNumber", label: "LC No. & Date" },
-      ...exporterFields,
+      ...exporterFieldsInvoice,
       { name: "consignee", label: "Consignee (To Order Of)" },
       { name: "buyerName", label: "Buyer / Notify Party Name", required: true },
       { name: "buyerAddress", label: "Buyer Address", type: "textarea" },
       { name: "preCarriageBy", label: "Pre-Carriage By", type: "select", options: ["Road", "Rail", "Air", "Sea"] },
       { name: "placeOfReceipt", label: "Place of Receipt" },
+      { name: "portOfLoading", label: "Port of Loading", type: "select", options: PORTS, required: true },
       { name: "vesselVoyage", label: "Vessel / Voyage No." },
       {
         name: "currency",
@@ -148,8 +171,20 @@ const createdDocuments = [
         required: true
       },
       { name: "paymentTerms", label: "Payment Terms" },
-      { name: "deliveryTerms", label: "Incoterms / Delivery Terms" },
-      { name: "shipByDate", label: "Ship By Date", type: "date", required: true },
+      {
+        name: "deliveryTerms",
+        label: "Incoterms / Delivery Terms",
+        type: "select",
+        options: INCOTERMS,
+        required: true
+      },
+      {
+        name: "countryOfOrigin",
+        label: "Country of Origin",
+        type: "select",
+        options: COUNTRIES,
+        required: true
+      },
       {
         name: "destinationCountry",
         label: "Destination Country",
@@ -166,7 +201,16 @@ const createdDocuments = [
       },
       { name: "freightCharges", label: "Freight Charges", type: "number" },
       { name: "insuranceCharges", label: "Insurance Charges", type: "number" },
+      {
+        name: "gstExportType",
+        label: "GST Export Type",
+        type: "select",
+        options: ["Under LUT (without IGST)", "With Payment of IGST"]
+      },
       { name: "lutArn", label: "LUT ARN (IGST-free export)" },
+      { name: "igstRate", label: "IGST Rate (%)", type: "number" },
+      { name: "igstAmount", label: "IGST Amount", type: "number" },
+      { name: "drawbackClaim", label: "Claim Duty Drawback?", type: "select", options: ["Yes", "No"] },
       { name: "rodtepDeclaration", label: "Claim RoDTEP Rewards?", type: "select", options: ["Yes", "No"] },
       { name: "marksAndNumbers", label: "Marks & Numbers", type: "textarea" }
     ]
@@ -181,14 +225,18 @@ const createdDocuments = [
     fields: [
       { name: "packingListNumber", label: "Packing List Number", required: true },
       { name: "packingDate", label: "Packing Date", type: "date", required: true },
+      { name: "invoiceNumber", label: "Commercial Invoice Number" },
+      { name: "invoiceDate", label: "Commercial Invoice Date", type: "date" },
       { name: "buyerOrderNo", label: "Buyer's Order No. & Date" },
       { name: "lcNumber", label: "LC No. & Date" },
-      ...exporterFields,
+      ...exporterFieldsPacking,
       { name: "consignee", label: "Consignee (To Order Of)" },
       { name: "buyerName", label: "Buyer / Notify Party Name", required: true },
       { name: "buyerAddress", label: "Buyer Address", type: "textarea" },
       { name: "preCarriageBy", label: "Pre-Carriage By", type: "select", options: ["Road", "Rail", "Air", "Sea"] },
       { name: "placeOfReceipt", label: "Place of Receipt" },
+      { name: "portOfLoading", label: "Port of Loading", type: "select", options: PORTS },
+      { name: "destinationPort", label: "Destination Port", type: "select", options: PORTS },
       { name: "vesselVoyage", label: "Vessel / Voyage No." },
       { name: "palletised", label: "Cartons Palletised?", type: "select", options: ["No", "Yes"] },
       { name: "marks", label: "Shipping Marks & Numbers", type: "textarea" },
@@ -579,6 +627,7 @@ export default function PreShipment({
   const [drafts, setDrafts] = useState({});
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState("success");
+  const [emailModal, setEmailModal] = useState(null);
 
   const visibleDocuments = useMemo(() => {
     const docs = [...createdDocuments];
@@ -586,14 +635,8 @@ export default function PreShipment({
     receivedDocuments.forEach(doc => {
       if (doc.id === "E13" && !shipment?.inspection) return;
 
-      if (
-        doc.id === "E14" &&
-        !(
-          (shipment?.insurance && shipment?.insuranceByExporter) ||
-          isInsuranceRequiredByExporter(shipment)
-        )
-      ) return;
-
+      // Always show E14 (Cargo Insurance) so users can manage required (CIF/CIP),
+      // recommended (DAP/DPU/DDP), and buyer-arranged (EXW/FCA/FAS/FOB/CFR/CPT) flows.
       if (doc.id === "E15" && shipment?.cooRequired === false) return;
       if (doc.id === "E10E" && !shipment?.eInvoiceRequired) return;
       if (doc.id === "E15P" && !shipment?.productCertRequired) return;
@@ -604,8 +647,6 @@ export default function PreShipment({
     return docs;
   }, [
     shipment?.inspection,
-    shipment?.insurance,
-    shipment?.insuranceByExporter,
     shipment?.cooRequired,
     shipment?.eInvoiceRequired,
     shipment?.productCertRequired
@@ -932,12 +973,25 @@ export default function PreShipment({
     });
 
     if (success) {
+      const allComplete = visibleDocuments.every((doc) => {
+        const docStatus =
+          doc.id === activeDocument.id
+            ? "Generated"
+            : shipment?.documents?.[doc.id]?.status;
+        return docStatus === "Generated" || docStatus === "Confirmed";
+      });
+
       showMessage(
         `${activeDocument.name} details saved. Use the print dialog to save it as PDF.`
       );
 
       // Browser print dialog provides "Save as PDF".
-      setTimeout(() => window.print(), 400);
+      setTimeout(() => {
+        window.print();
+        if (allComplete && !lcBlocked) {
+          onNext?.();
+        }
+      }, 400);
     }
   };
 
@@ -1050,7 +1104,19 @@ export default function PreShipment({
       confirmedAt: new Date().toISOString(),
       confirmedBy: "Exporter"
     })) {
+      const allComplete = visibleDocuments.every((doc) => {
+        const docStatus =
+          doc.id === activeDocument.id
+            ? "Confirmed"
+            : shipment?.documents?.[doc.id]?.status;
+        return docStatus === "Generated" || docStatus === "Confirmed";
+      });
+
       showMessage(`${activeDocument.name} confirmed successfully.`);
+
+      if (allComplete && !lcBlocked) {
+        onNext?.();
+      }
     }
   };
 
@@ -1128,6 +1194,11 @@ export default function PreShipment({
               <option key={option} value={option}>{option}</option>
             ))}
           </select>
+        ) : isSensitiveField(field.name) ? (
+          <SensitiveInput
+            {...commonProps}
+            fieldName={field.name}
+          />
         ) : (
           <input
             {...commonProps}
@@ -1196,8 +1267,9 @@ export default function PreShipment({
               </div>
 
               <div className="pre-field">
-                <label>HS Code</label>
+                <label>HS Code{isInvoice ? " *" : ""}</label>
                 <input
+                  required={isInvoice}
                   value={line.hsCode || ""}
                   onChange={event => updateProductLine(index, "hsCode", event.target.value)}
                   placeholder="Enter verified HS code"
@@ -1284,8 +1356,9 @@ export default function PreShipment({
                   </div>
 
                   <div className="pre-field">
-                    <label>Net Weight</label>
+                    <label>Net Weight *</label>
                     <input
+                      required
                       value={line.netWeight || ""}
                       onChange={event => updateProductLine(index, "netWeight", event.target.value)}
                       placeholder="e.g. 950 KG"
@@ -1293,8 +1366,9 @@ export default function PreShipment({
                   </div>
 
                   <div className="pre-field">
-                    <label>Gross Weight</label>
+                    <label>Gross Weight *</label>
                     <input
+                      required
                       value={line.grossWeight || ""}
                       onChange={event => updateProductLine(index, "grossWeight", event.target.value)}
                       placeholder="e.g. 1000 KG"
@@ -1443,8 +1517,14 @@ export default function PreShipment({
 
           {visibleDocuments.map((doc, index) => {
             const Icon = doc.icon;
-            const docStatus = shipment.documents?.[doc.id]?.status || "Not Started";
-            const isComplete = docStatus === "Generated" || docStatus === "Confirmed";
+            const docRecord = shipment.documents?.[doc.id];
+            const docStatus =
+              doc.id === "E14"
+                ? docRecord?.insuranceStatus || docRecord?.status || "Not Started"
+                : docRecord?.status || "Not Started";
+            const isComplete =
+              docRecord?.status === "Generated" ||
+              docRecord?.status === "Confirmed";
 
             return (
               <button
@@ -1471,6 +1551,16 @@ export default function PreShipment({
         </aside>
 
         <main className="pre-form-card">
+          {activeDocument?.id === "E14" ? (
+            <CargoInsurance
+              key={shipmentId}
+              shipment={shipment}
+              shipmentId={shipmentId}
+              onUpdateDocument={onUpdateDocument}
+              onUpdateShipment={onUpdateShipment}
+            />
+          ) : (
+            <>
           <div className="pre-form-heading">
             <div className="pre-heading-icon">
               {ActiveIcon && <ActiveIcon size={21} />}
@@ -1591,26 +1681,134 @@ export default function PreShipment({
             <div className="pre-form-actions">
               <span><FileText size={15} /> {activeDocument.id} · {activeDocument.name}</span>
 
-              {isCreated ? (
+              {isCreated && activeDocument.id === "E10" ? (
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="pre-save-btn"
+                    onClick={() => {
+                      if (!validateFields()) return;
+                      if (saveDocument("Generated", { generatedAt: new Date().toISOString() })) {
+                        showMessage("Commercial Invoice saved successfully.");
+                      }
+                    }}
+                  >
+                    <Save size={16} />
+                    Save
+                  </button>
+
+                  <button
+                    type="button"
+                    className="pre-save-btn"
+                    onClick={() => {
+                      if (!validateFields()) return;
+                      downloadCommercialInvoicePdf(currentDraft, shipment);
+                      showMessage("Commercial Invoice PDF downloaded.");
+                    }}
+                  >
+                    <Download size={16} />
+                    Download PDF
+                  </button>
+
+                  <button
+                    type="button"
+                    className="pre-save-btn"
+                    onClick={() => {
+                      if (!validateFields()) return;
+                      printCommercialInvoice(currentDraft, shipment);
+                    }}
+                  >
+                    <Printer size={16} />
+                    Print
+                  </button>
+                </div>
+              ) : isCreated && activeDocument.id === "E11" ? (
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="pre-save-btn"
+                    onClick={() => {
+                      if (!validateFields()) return;
+                      if (saveDocument("Generated", { generatedAt: new Date().toISOString() })) {
+                        showMessage("Packing List saved successfully.");
+                      }
+                    }}
+                  >
+                    <Save size={16} />
+                    Save
+                  </button>
+
+                  <button
+                    type="button"
+                    className="pre-save-btn"
+                    onClick={() => {
+                      if (!validateFields()) return;
+                      downloadPackingListPdf(currentDraft, shipment);
+                      showMessage("Packing List PDF downloaded.");
+                    }}
+                  >
+                    <Download size={16} />
+                    Download PDF
+                  </button>
+
+                  <button
+                    type="button"
+                    className="pre-save-btn"
+                    onClick={() => {
+                      if (!validateFields()) return;
+                      printPackingList(currentDraft, shipment);
+                    }}
+                  >
+                    <Printer size={16} />
+                    Print
+                  </button>
+                </div>
+              ) : isCreated ? (
                 <button type="submit" className="pre-save-btn">
                   <Printer size={16} />
                   Generate & Save as PDF
                 </button>
-              ) : currentStatus === "Not Started" ? (
-                <button type="submit" className="pre-save-btn">
-                  <Send size={16} />
-                  Save Request Details
-                </button>
               ) : (
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  <button type="submit" className="pre-save-btn">
-                    <Save size={16} />
-                    Save Review Details
-                  </button>
-                  {currentStatus === "Uploaded" && (
-                    <button type="button" className="pre-save-btn" onClick={handleConfirm}>
-                      <CheckCircle2 size={16} />
-                      Confirm Document
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  {currentStatus === "Not Started" ? (
+                    <button type="submit" className="pre-save-btn">
+                      <Send size={16} />
+                      Save Request Details
+                    </button>
+                  ) : (
+                    <>
+                      <button type="submit" className="pre-save-btn">
+                        <Save size={16} />
+                        Save Review Details
+                      </button>
+                      {currentStatus === "Uploaded" && (
+                        <button type="button" className="pre-save-btn" onClick={handleConfirm}>
+                          <CheckCircle2 size={16} />
+                          Confirm Document
+                        </button>
+                      )}
+                    </>
+                  )}
+
+                  {!["E12", "E15"].includes(activeDocument.id) && (
+                    <button
+                      type="button"
+                      className="pre-nav-btn"
+                      onClick={() =>
+                        setEmailModal({
+                          title: `Request ${activeDocument.name} (${activeDocument.id})`,
+                          defaultSubject: `Request for ${activeDocument.name} — Shipment ${shipment?.id || ""}`,
+                          defaultBody: `Dear Issuing Team,\n\nPlease issue and share the ${activeDocument.name} (${activeDocument.id}) for export shipment ${shipment?.id || ""}.\n\nBuyer: ${getShipmentBuyer(shipment) || "—"}\nProduct: ${shipment?.product || "—"}\nQuantity: ${shipment?.quantity || "—"}\nDestination: ${shipment?.country || "—"}${shipment?.destinationPort ? ` (${shipment.destinationPort})` : ""}\nIncoterm: ${shipment?.incoterm || "—"}\n\nThank you.`,
+                          attachments: [
+                            shipment?.documents?.E10?.data?.invoiceNumber
+                              ? `Commercial Invoice (${shipment.documents.E10.data.invoiceNumber})`
+                              : "Commercial Invoice (E10)"
+                          ]
+                        })
+                      }
+                    >
+                      <Mail size={15} />
+                      Request via Email
                     </button>
                   )}
                 </div>
@@ -1659,6 +1857,8 @@ export default function PreShipment({
               This received document has been confirmed.
             </div>
           )}
+            </>
+          )}
         </main>
       </div>
 
@@ -1686,6 +1886,22 @@ export default function PreShipment({
           <ArrowRight size={16} />
         </button>
       </footer>
+
+      {emailModal && (
+        <EmailComposeModal
+          title={emailModal.title}
+          defaultSubject={emailModal.defaultSubject}
+          defaultBody={emailModal.defaultBody}
+          attachments={emailModal.attachments}
+          onClose={() => setEmailModal(null)}
+          onSend={(log) => {
+            onUpdateShipment?.({
+              communications: [log, ...(shipment?.communications || [])]
+            });
+            showMessage(`Email request for ${activeDocument.name} logged.`);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -14,10 +14,19 @@ import {
   CheckCircle2,
   Upload,
   FileUp,
-  RefreshCw
+  RefreshCw,
+  Download,
+  Printer
 } from "lucide-react";
 
 import "./OrdersContracts.css";
+import SensitiveInput from "../common/SensitiveInput";
+import QuotationERPForm from "./QuotationERPForm";
+import { isSensitiveField } from "../../utils/maskSensitive";
+import {
+  downloadProformaInvoicePdf,
+  printProformaInvoice
+} from "../../utils/proformaInvoicePdf";
 import {
   CURRENCIES,
   COUNTRIES,
@@ -85,6 +94,11 @@ const exporterFields = [
   }
 ];
 
+// Quotation & Proforma Invoice omit PAN and GSTIN per form field review.
+const exporterFieldsNoTax = exporterFields.filter(
+  field => field.name !== "exporterPAN" && field.name !== "exporterGSTIN"
+);
+
 // ==========================================
 // DOCUMENT CONFIGURATION
 // ==========================================
@@ -117,7 +131,7 @@ const documentForms = [
         type: "date",
         required: true
       },
-      ...exporterFields,
+      ...exporterFieldsNoTax,
       {
         name: "buyerName",
         label: "Client / Importer Name",
@@ -127,6 +141,13 @@ const documentForms = [
         name: "buyerEmail",
         label: "Client Email",
         type: "email"
+      },
+      {
+        name: "buyerCountry",
+        label: "Buyer Country",
+        type: "select",
+        options: COUNTRIES,
+        required: true
       },
       {
         name: "buyerAddress",
@@ -182,7 +203,15 @@ const documentForms = [
       },
       {
         name: "deliveryTerms",
-        label: "Delivery Terms"
+        label: "Incoterm (with named port or place)",
+        type: "select",
+        options: INCOTERMS,
+        required: true
+      },
+      {
+        name: "shipmentTime",
+        label: "Shipment Time",
+        placeholder: "e.g. Within 30 days of receiving LC or advance"
       }
     ]
   },
@@ -356,7 +385,7 @@ const documentForms = [
         type: "date",
         required: true
       },
-      ...exporterFields,
+      ...exporterFieldsNoTax,
       {
         name: "buyerName",
         label: "Client / Importer Name",
@@ -371,6 +400,16 @@ const documentForms = [
         name: "productName",
         label: "Product Name",
         required: true
+      },
+      {
+        name: "hsCode",
+        label: "HS Code",
+        placeholder: "e.g. 10063020"
+      },
+      {
+        name: "productDescription",
+        label: "Product Description (grade, specification, packing)",
+        full: true
       },
       {
         name: "quantity",
@@ -451,13 +490,28 @@ const documentForms = [
       },
       {
         name: "deliveryTerms",
-        label: "Delivery Terms"
+        label: "Incoterm",
+        type: "select",
+        options: INCOTERMS,
+        required: true
       },
       {
         name: "portOfLoading",
         label: "Port of Loading",
         type: "select",
         options: PORTS
+      },
+      {
+        name: "bankName",
+        label: "Exporter Bank Name"
+      },
+      {
+        name: "accountNumber",
+        label: "Exporter Bank Account Number"
+      },
+      {
+        name: "swiftCode",
+        label: "Exporter Bank SWIFT Code"
       }
     ]
   },
@@ -729,7 +783,10 @@ const getExporterData = () => {
     exporterPhone: company.phone || "",
     exporterIEC: company.iecNumber || "",
     exporterGSTIN: company.gstin || "",
-    exporterPAN: company.panNumber || ""
+    exporterPAN: company.panNumber || "",
+    bankName: company.bankName || "",
+    accountNumber: company.accountNumber || "",
+    swiftCode: company.swiftCode || ""
   };
 };
 
@@ -1440,6 +1497,28 @@ function OrdersContracts({
           : `${currentForm.name} details saved.`
     );
 
+    if (status === "Generated" || status === "Confirmed") {
+      const nextStatusFor = (docId) =>
+        docId === currentForm.id ? status : documents?.[docId]?.status;
+
+      const allRequiredComplete = requiredForms.every((form) => {
+        const docStatus = nextStatusFor(form.id);
+        if (form.kind === "created") {
+          return docStatus === "Generated" || docStatus === "Confirmed";
+        }
+        return docStatus === "Confirmed";
+      });
+
+      const e06Confirmed = nextStatusFor("E06") === "Confirmed";
+      const lcReady =
+        !hasLetterOfCredit(shipment?.payment) ||
+        nextStatusFor("E09") === "Confirmed";
+
+      if (allRequiredComplete && e06Confirmed && lcReady) {
+        onNext?.();
+      }
+    }
+
     return true;
   };
 
@@ -1955,6 +2034,14 @@ function OrdersContracts({
             </div>
           )}
 
+          {["E05", "E06", "E06OC"].includes(currentForm.id) ? (
+            <QuotationERPForm
+              formId={currentForm.id}
+              formData={formData}
+              setFormData={setFormData}
+              handleChange={handleChange}
+            />
+          ) : (
           <div className="order-form-grid">
             {currentForm.fields
               .filter(field => {
@@ -2021,6 +2108,25 @@ function OrdersContracts({
                       rows={4}
                       required={field.required}
                     />
+                  ) : isSensitiveField(field.name) ? (
+                    <SensitiveInput
+                      id={`${currentForm.id}-${field.name}`}
+                      name={field.name}
+                      fieldName={field.name}
+                      value={formData[field.name] ?? ""}
+                      onChange={handleChange}
+                      placeholder={
+                        field.placeholder ||
+                        `Enter ${field.label.toLowerCase()}`
+                      }
+                      required={
+                        field.required ||
+                        (
+                          field.name === "creditPeriodDays" &&
+                          requiresCreditPeriod(formData.paymentTerms)
+                        )
+                      }
+                    />
                   ) : (
                     <input
                       id={`${currentForm.id}-${field.name}`}
@@ -2050,6 +2156,7 @@ function OrdersContracts({
                 </div>
               ))}
           </div>
+          )}
 
           {lcWarnings.length > 0 && (
             <div
@@ -2120,6 +2227,50 @@ function OrdersContracts({
                 >
                   <CheckCircle2 size={17} />
                   Confirm {currentForm.name}
+                </button>
+              </div>
+            ) : currentForm.id === "E07" ? (
+              <div className="order-action-buttons" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button
+                  type="submit"
+                  className="order-save-button"
+                >
+                  <Save size={17} />
+                  Save
+                </button>
+
+                <button
+                  type="button"
+                  className="order-save-button"
+                  onClick={() => {
+                    if (!validateFields()) return;
+                    if (Number(formData.invoiceTotal) <= 0) {
+                      setNotice("Invoice total must be greater than zero.");
+                      return;
+                    }
+                    downloadProformaInvoicePdf(formData, shipment);
+                    setNotice("Proforma Invoice PDF downloaded.");
+                    setSaved(true);
+                  }}
+                >
+                  <Download size={17} />
+                  Download PDF
+                </button>
+
+                <button
+                  type="button"
+                  className="order-save-button"
+                  onClick={() => {
+                    if (!validateFields()) return;
+                    if (Number(formData.invoiceTotal) <= 0) {
+                      setNotice("Invoice total must be greater than zero.");
+                      return;
+                    }
+                    printProformaInvoice(formData, shipment);
+                  }}
+                >
+                  <Printer size={17} />
+                  Print
                 </button>
               </div>
             ) : (

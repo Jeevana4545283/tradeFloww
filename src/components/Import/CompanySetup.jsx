@@ -9,10 +9,13 @@ import {
   Landmark,
   ShieldCheck,
   Save,
-  CheckCircle2
+  CheckCircle2,
+  ChevronDown
 } from "lucide-react";
 
 import "./CompanySetup.css";
+import SensitiveInput from "../common/SensitiveInput";
+import { isSensitiveField } from "../../utils/maskSensitive";
 import {
   COMPANY_STORAGE_KEY,
   IMPORT_BROKER_STORAGE_KEY,
@@ -157,6 +160,27 @@ export default function CompanySetup({
 }) {
   const [formData, setFormData] = useState(emptyForm);
   const [saved, setSaved] = useState(false);
+  const [openSections, setOpenSections] = useState({ 0: true });
+
+  const toggleSection = (index) => {
+    setOpenSections((prev) => ({
+      ...prev,
+      [index]: !prev[index]
+    }));
+  };
+
+  const getSectionProgress = (section) => {
+    const requiredFields = section.fields.filter((f) => f.required);
+    const targetFields = requiredFields.length > 0 ? requiredFields : section.fields;
+    const filled = targetFields.filter((f) =>
+      String(formData[f.name] ?? "").trim() !== ""
+    ).length;
+    const complete =
+      requiredFields.length > 0
+        ? requiredFields.every((f) => String(formData[f.name] ?? "").trim() !== "")
+        : filled === targetFields.length && targetFields.length > 0;
+    return { filled, total: targetFields.length, complete };
+  };
 
   useEffect(() => {
     const globalCompany = readStorageJSON(COMPANY_STORAGE_KEY, {});
@@ -185,6 +209,26 @@ export default function CompanySetup({
 
   const handleSubmit = (event) => {
     event.preventDefault();
+
+    const missingIndex = sections.findIndex((section) =>
+      section.fields.some(
+        (field) =>
+          field.required && String(formData[field.name] ?? "").trim() === ""
+      )
+    );
+
+    if (missingIndex !== -1) {
+      const missingSection = sections[missingIndex];
+      const missingLabels = missingSection.fields
+        .filter((f) => f.required && String(formData[f.name] ?? "").trim() === "")
+        .map((f) => f.label)
+        .join(", ");
+      setOpenSections((prev) => ({ ...prev, [missingIndex]: true }));
+      alert(
+        `Please complete required fields in "${missingSection.title}": ${missingLabels}.`
+      );
+      return;
+    }
 
     const {
       chaName,
@@ -233,54 +277,99 @@ export default function CompanySetup({
       </div>
 
       <form className="import-company-content" onSubmit={handleSubmit}>
-        {sections.map((section) => {
+        {sections.map((section, index) => {
           const Icon = section.icon;
+          const isOpen = Boolean(openSections[index]);
+          const progress = getSectionProgress(section);
+
           return (
-            <section className="import-company-section" key={section.id}>
-              <div className="import-company-section-heading">
+            <section
+              className={`import-company-section import-accordion-item ${
+                isOpen ? "is-open" : ""
+              }`}
+              key={section.id}
+            >
+              <button
+                type="button"
+                className="import-company-section-heading import-accordion-trigger"
+                onClick={() => toggleSection(index)}
+                aria-expanded={isOpen}
+              >
                 <span className="import-company-section-icon">
-                  <Icon size={19} />
+                  <Icon size={16} />
                 </span>
-                <div>
+                <div className="import-accordion-title">
                   <h2>{section.title}</h2>
                 </div>
-              </div>
+                <div className="import-accordion-meta">
+                  <span
+                    className={`import-section-status ${
+                      progress.complete
+                        ? "status-complete"
+                        : progress.filled > 0
+                          ? "status-partial"
+                          : "status-empty"
+                    }`}
+                  >
+                    {progress.complete && <CheckCircle2 size={12} />}
+                    {progress.complete
+                      ? "Complete"
+                      : `${progress.filled}/${progress.total}`}
+                  </span>
+                  <ChevronDown
+                    size={16}
+                    className={`import-accordion-chevron ${
+                      isOpen ? "rotated" : ""
+                    }`}
+                  />
+                </div>
+              </button>
 
-              <div className="import-company-fields">
-                {section.fields.map((field) => (
-                  <div className="import-company-field" key={field.name}>
-                    <label>
-                      {field.label}
-                      {field.required && <span className="import-company-star"> *</span>}
-                    </label>
-                    {field.type === "select" ? (
-                      <select
-                        value={formData[field.name] || ""}
-                        required={field.required}
-                        onChange={(e) => handleChange(field.name, e.target.value)}
-                      >
-                        <option value="">Select {field.label}</option>
-                        {withCurrentOption(
-                          field.options,
-                          formData[field.name]
-                        ).map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        type={field.type || "text"}
-                        value={formData[field.name] || ""}
-                        required={field.required}
-                        onChange={(e) => handleChange(field.name, e.target.value)}
-                        placeholder={`Enter ${field.label.toLowerCase()}`}
-                      />
-                    )}
-                  </div>
-                ))}
-              </div>
+              {isOpen && (
+                <div className="import-company-fields">
+                  {section.fields.map((field) => (
+                    <div className="import-company-field" key={field.name}>
+                      <label>
+                        {field.label}
+                        {field.required && <span className="import-company-star"> *</span>}
+                      </label>
+                      {field.type === "select" ? (
+                        <select
+                          value={formData[field.name] || ""}
+                          required={field.required}
+                          onChange={(e) => handleChange(field.name, e.target.value)}
+                        >
+                          <option value="">Select {field.label}</option>
+                          {withCurrentOption(
+                            field.options,
+                            formData[field.name]
+                          ).map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                      ) : isSensitiveField(field.name) ? (
+                        <SensitiveInput
+                          fieldName={field.name}
+                          value={formData[field.name] || ""}
+                          required={field.required}
+                          onChange={(e) => handleChange(field.name, e.target.value)}
+                          placeholder={`Enter ${field.label.toLowerCase()}`}
+                        />
+                      ) : (
+                        <input
+                          type={field.type || "text"}
+                          value={formData[field.name] || ""}
+                          required={field.required}
+                          onChange={(e) => handleChange(field.name, e.target.value)}
+                          placeholder={`Enter ${field.label.toLowerCase()}`}
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </section>
           );
         })}
