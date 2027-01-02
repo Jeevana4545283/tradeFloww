@@ -13,7 +13,9 @@ import {
   ShieldCheck,
   CheckCircle2,
   Clock,
-  ChevronRight
+  ChevronRight,
+  ArrowLeft,
+  ArrowRight
 } from "lucide-react";
 
 import "../../index.css";
@@ -23,6 +25,7 @@ import ShipmentDetails from "./ShipmentDetails";
 import CompanySetup from "./CompanySetup";
 import OrdersContracts from "./OrdersContracts";
 import PreShipment from "./PreShipment";
+import CargoInsurance from "./CargoInsurance";
 import CustomsClearance from "./CustomsClearance";
 import Transportation from "./Transportation";
 import PaymentClosing from "./PaymentClosing";
@@ -66,6 +69,13 @@ const stages = [
     range: "E10–E15",
     description: "Prepare invoices, packing and shipment documents.",
     icon: Package
+  },
+  {
+    id: "insurance",
+    name: "Cargo Insurance",
+    range: "E14",
+    description: "Request, verify and track marine cargo insurance.",
+    icon: ShieldCheck
   },
   {
     id: "customs",
@@ -1055,8 +1065,61 @@ export default function Export({ initialStage = null, onStageChange }) {
                   }
                   onBack={goToOverview}
                   onPrevious={() => openStage("order")}
-                  onNext={() => openStage("customs")}
+                  onNext={() => openStage("insurance")}
                 />
+              )}
+
+              {activeStage === "insurance" && (
+                <div className="pre-shipment-page">
+                  <div style={{ marginBottom: 14 }}>
+                    <button
+                      type="button"
+                      className="pre-back-btn"
+                      onClick={goToOverview}
+                    >
+                      <ArrowLeft size={16} />
+                      Export Overview
+                    </button>
+                  </div>
+
+                  <main className="pre-form-card">
+                    <CargoInsurance
+                      key={selected.id}
+                      shipment={selected}
+                      shipmentId={selected.id}
+                      onUpdateShipment={(updates) =>
+                        updateShipment(selected.id, updates)
+                      }
+                      onUpdateDocument={(documentId, data) =>
+                        updateShipmentDocument(
+                          selected.id,
+                          documentId,
+                          data
+                        )
+                      }
+                    />
+                  </main>
+
+                  <footer className="pre-footer">
+                    <button
+                      type="button"
+                      className="pre-nav-btn"
+                      onClick={() => openStage("preshipment")}
+                    >
+                      <ArrowLeft size={16} />
+                      Previous: Pre-Shipment
+                    </button>
+
+                    <button
+                      type="button"
+                      className="pre-nav-btn pre-next-btn"
+                      onClick={() => openStage("customs")}
+                    >
+                      Next: Customs Clearance
+                      <ArrowRight size={16} />
+                    </button>
+                  </footer>
+                </div>
               )}
 
               {activeStage === "customs" && (
@@ -1074,7 +1137,7 @@ export default function Export({ initialStage = null, onStageChange }) {
                     )
                   }
                   onBack={goToOverview}
-                  onPrevious={() => openStage("preshipment")}
+                  onPrevious={() => openStage("insurance")}
                   onNext={() => openStage("transport")}
                 />
               )}

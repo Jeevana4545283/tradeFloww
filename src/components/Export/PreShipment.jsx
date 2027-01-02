@@ -22,7 +22,9 @@ import {
   Trash2,
   Printer,
   Mail,
-  Download
+  Download,
+  Eye,
+  X
 } from "lucide-react";
 
 import "./PreShipment.css";
@@ -628,6 +630,7 @@ export default function PreShipment({
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState("success");
   const [emailModal, setEmailModal] = useState(null);
+  const [previewDocId, setPreviewDocId] = useState(null);
 
   const visibleDocuments = useMemo(() => {
     const docs = [...createdDocuments];
@@ -1021,19 +1024,41 @@ export default function PreShipment({
     const file = event.target.files?.[0];
     if (!file) return;
 
-    const allowedTypes = [
-      "application/pdf",
-      "image/png",
-      "image/jpeg",
-      "image/webp"
-    ];
+    const isCoo = activeDocument.id === "E15";
+    const isBooking = activeDocument.id === "E12";
+    const isUploadOnlyDoc = isCoo || isBooking;
 
-    const validExtension = /\.(pdf|png|jpe?g|webp)$/i.test(file.name);
+    if (isCoo) {
+      const isPdf =
+        file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+      if (!isPdf) {
+        showMessage("Only PDF files are allowed for Certificate of Origin.", "error");
+        event.target.value = "";
+        return;
+      }
+    } else if (isBooking) {
+      const allowedTypes = ["application/pdf", "image/png", "image/jpeg"];
+      const validExtension = /\.(pdf|png|jpe?g)$/i.test(file.name);
+      if (!allowedTypes.includes(file.type) && !validExtension) {
+        showMessage("Only PDF, JPG and PNG files are allowed for Booking Confirmation.", "error");
+        event.target.value = "";
+        return;
+      }
+    } else {
+      const allowedTypes = [
+        "application/pdf",
+        "image/png",
+        "image/jpeg",
+        "image/webp"
+      ];
 
-    if (!allowedTypes.includes(file.type) && !validExtension) {
-      showMessage("Only PDF, PNG, JPG and WEBP files are allowed.", "error");
-      event.target.value = "";
-      return;
+      const validExtension = /\.(pdf|png|jpe?g|webp)$/i.test(file.name);
+
+      if (!allowedTypes.includes(file.type) && !validExtension) {
+        showMessage("Only PDF, PNG, JPG and WEBP files are allowed.", "error");
+        event.target.value = "";
+        return;
+      }
     }
 
     if (file.size > MAX_FILE_SIZE) {
@@ -1047,19 +1072,34 @@ export default function PreShipment({
     reader.onload = () => {
       try {
         onUpdateDocument(activeDocument.id, {
-          status: "Uploaded",
-          data: currentDraft,
+          ...(isUploadOnlyDoc ? activeRecord : {}),
+          status:
+            isUploadOnlyDoc && activeRecord.status === "Confirmed"
+              ? "Confirmed"
+              : "Uploaded",
+          data: isUploadOnlyDoc ? activeRecord.data || {} : currentDraft,
           fileName: file.name,
           fileSize: file.size,
-          fileType: file.type || "application/octet-stream",
+          fileType: isCoo
+            ? "application/pdf"
+            : file.type ||
+              (file.name.toLowerCase().endsWith(".pdf")
+                ? "application/pdf"
+                : "application/octet-stream"),
           fileDataUrl: reader.result,
           uploadedAt: new Date().toISOString(),
-          reviewNote:
-            "Review the attached document and verify its details before confirming."
+          ...(isUploadOnlyDoc
+            ? {}
+            : {
+                reviewNote:
+                  "Review the attached document and verify its details before confirming."
+              })
         });
 
         showMessage(
-          `${file.name} attached. Review the details and confirm when correct.`
+          isUploadOnlyDoc
+            ? `${activeDocument.name} uploaded successfully.`
+            : `${file.name} attached. Review the details and confirm when correct.`
         );
       } catch (error) {
         showMessage(
@@ -1075,6 +1115,28 @@ export default function PreShipment({
 
     reader.readAsDataURL(file);
     event.target.value = "";
+  };
+
+  const handleRemoveUploadedDoc = (docId, docName) => {
+    setPreviewDocId(prev => (prev === docId ? null : prev));
+    onUpdateDocument(docId, {
+      ...activeRecord,
+      status: "Not Started",
+      fileName: "",
+      fileSize: 0,
+      fileType: "",
+      fileDataUrl: "",
+      uploadedAt: "",
+      data: activeRecord.data || {}
+    });
+    showMessage(`${docName} deleted.`);
+  };
+
+  const formatCooFileSize = bytes => {
+    if (!bytes) return "";
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
   };
 
   // ==========================================
@@ -1624,6 +1686,162 @@ export default function PreShipment({
             </div>
           )}
 
+          {["E12", "E15"].includes(activeDocument.id) ? (
+            (() => {
+              const isCooDoc = activeDocument.id === "E15";
+              const acceptAttr = isCooDoc
+                ? ".pdf,application/pdf"
+                : ".pdf,.png,.jpg,.jpeg,application/pdf,image/jpeg,image/png";
+              const isPreviewOpen = previewDocId === activeDocument.id;
+              const isPdfFile =
+                (activeRecord.fileType || "").includes("pdf") ||
+                (activeRecord.fileName || "").toLowerCase().endsWith(".pdf");
+
+              return (
+                <>
+                  <section className="pre-upload-section">
+                    <h4><Upload size={17} /> Upload {activeDocument.name}</h4>
+                    <p>
+                      {isCooDoc
+                        ? "Upload the Certificate of Origin PDF received from the Chamber of Commerce or issuing authority (PDF only · Max 3 MB)."
+                        : "Upload the Booking Confirmation received from the shipping line or freight forwarder (PDF, JPG or PNG · Max 3 MB)."}
+                    </p>
+
+                    {!activeRecord.fileName ? (
+                      <label className="pre-save-btn pre-upload-label">
+                        <Upload size={16} />
+                        {isCooDoc
+                          ? "Upload Certificate of Origin (PDF)"
+                          : "Upload Booking Confirmation"}
+                        <input
+                          type="file"
+                          accept={acceptAttr}
+                          onChange={handleUpload}
+                          hidden
+                        />
+                      </label>
+                    ) : (
+                      <div className="export-uploaded-item" style={{ marginTop: 12 }}>
+                        <div className="export-uploaded-info">
+                          <FileCheck size={18} />
+                          <div>
+                            <strong>{activeRecord.fileName}</strong>
+                            <small>
+                              Status: {currentStatus === "Confirmed" ? "Confirmed" : "Uploaded"}
+                              {activeRecord.fileSize ? ` · ${formatCooFileSize(activeRecord.fileSize)}` : ""}
+                              {activeRecord.uploadedAt
+                                ? ` · ${new Date(activeRecord.uploadedAt).toLocaleString()}`
+                                : ""}
+                            </small>
+                          </div>
+                        </div>
+
+                        <div className="export-uploaded-actions" style={{ flexWrap: "wrap" }}>
+                          <span
+                            className={`export-status ${
+                              currentStatus === "Confirmed" ? "status-completed" : "status-progress"
+                            }`}
+                          >
+                            {currentStatus === "Confirmed" ? "Confirmed" : "Uploaded"}
+                          </span>
+
+                          <button
+                            type="button"
+                            className="pre-nav-btn"
+                            onClick={() =>
+                              setPreviewDocId(prev =>
+                                prev === activeDocument.id ? null : activeDocument.id
+                              )
+                            }
+                            disabled={!activeRecord.fileDataUrl}
+                            title={
+                              activeRecord.fileDataUrl
+                                ? `Preview uploaded ${activeDocument.name}`
+                                : "Preview unavailable — please re-upload the file"
+                            }
+                          >
+                            <Eye size={14} />
+                            {isPreviewOpen ? "Hide Preview" : "View"}
+                          </button>
+
+                          <label className="pre-nav-btn" style={{ cursor: "pointer", margin: 0 }}>
+                            <Upload size={14} />
+                            Replace
+                            <input
+                              type="file"
+                              accept={acceptAttr}
+                              onChange={handleUpload}
+                              hidden
+                            />
+                          </label>
+
+                          <button
+                            type="button"
+                            className="pre-remove-btn"
+                            onClick={() =>
+                              handleRemoveUploadedDoc(activeDocument.id, activeDocument.name)
+                            }
+                          >
+                            <Trash2 size={14} />
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {isPreviewOpen && activeRecord.fileDataUrl && (
+                      <div className="export-doc-preview">
+                        <div className="export-doc-preview-header">
+                          <strong>{activeRecord.fileName}</strong>
+                          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                            <a
+                              href={activeRecord.fileDataUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="pre-nav-btn"
+                              style={{ padding: "5px 10px", fontSize: 12 }}
+                            >
+                              Open in New Tab
+                            </a>
+                            <button
+                              type="button"
+                              className="pre-nav-btn"
+                              style={{ padding: "5px 8px" }}
+                              onClick={() => setPreviewDocId(null)}
+                              aria-label="Close preview"
+                            >
+                              <X size={14} />
+                            </button>
+                          </div>
+                        </div>
+                        {isPdfFile ? (
+                          <iframe
+                            src={activeRecord.fileDataUrl}
+                            title={`${activeDocument.name} Preview`}
+                          />
+                        ) : (
+                          <img
+                            src={activeRecord.fileDataUrl}
+                            alt={activeRecord.name}
+                          />
+                        )}
+                      </div>
+                    )}
+                  </section>
+
+                  {message && (
+                    <div className={`pre-message ${messageType === "error" ? "error" : "success"}`}>
+                      {messageType === "error"
+                        ? <AlertCircle size={17} />
+                        : <CheckCircle2 size={17} />}
+                      <span>{message}</span>
+                    </div>
+                  )}
+                </>
+              );
+            })()
+          ) : (
+            <>
           {!isCreated && currentStatus === "Not Started" && (
             <div className="pre-workflow-note">
               <AlertCircle size={17} />
@@ -1859,6 +2077,8 @@ export default function PreShipment({
           )}
             </>
           )}
+            </>
+          )}
         </main>
       </div>
 
@@ -1882,7 +2102,7 @@ export default function PreShipment({
             onNext?.();
           }}
         >
-          Next: Customs Clearance
+          Next: Cargo Insurance
           <ArrowRight size={16} />
         </button>
       </footer>

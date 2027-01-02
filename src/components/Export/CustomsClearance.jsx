@@ -20,7 +20,9 @@ import {
   Download,
   Building2,
   ClipboardList,
-  Mail
+  Mail,
+  Eye,
+  X
 } from "lucide-react";
 
 import "./CustomsClearance.css";
@@ -300,6 +302,7 @@ export default function CustomsClearance({
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState("success");
   const [emailModal, setEmailModal] = useState(null);
+  const [previewE17, setPreviewE17] = useState(false);
 
   const activeDocument = DOCUMENTS[activeIndex];
   const ActiveIcon = activeDocument.icon;
@@ -310,7 +313,22 @@ export default function CustomsClearance({
   const currentAttachment = attachments.E17 || null;
   const lcBlocked = isLetterOfCredit(shipment) && !isLCConfirmed(shipment);
   const brokerSaved = isBrokerAuthorisationSaved();
-  const checklistReady = shipment?.documents?.E17C?.status === "Generated";
+  const e17cRecord = shipment?.documents?.E17C || {};
+  const e17cData = e17cRecord.data || e17cRecord.formData || {};
+  const requiredComplianceKeys = [
+    "hsCodeVerified",
+    "quantityVerified",
+    "fobValueVerified",
+    "exportComplianceChecked",
+    "invoicePackingMatched",
+    "consigneePortsMatchedLC"
+  ];
+  const e17cComplianceComplete = requiredComplianceKeys.every(
+    key => Boolean(e17cData[key])
+  );
+  const checklistReady =
+    e17cRecord.status === "Generated" && e17cComplianceComplete;
+  const e17UploadDisabled = lcBlocked;
 
   const invoice = getInvoiceData(shipment);
   const packing = getPackingData(shipment);
@@ -745,26 +763,16 @@ export default function CustomsClearance({
       return;
     }
 
-    if (!checklistReady) {
-      showMessage(
-        "Complete the compliance review and generate the Shipping Bill Checklist before uploading the Shipping Bill.",
-        "error"
-      );
-      event.target.value = "";
-      return;
-    }
-
     const allowedTypes = [
       "application/pdf",
       "image/png",
-      "image/jpeg",
-      "image/webp"
+      "image/jpeg"
     ];
 
-    const validExtension = /\.(pdf|png|jpe?g|webp)$/i.test(file.name);
+    const validExtension = /\.(pdf|png|jpe?g)$/i.test(file.name);
 
     if (!allowedTypes.includes(file.type) && !validExtension) {
-      showMessage("Only PDF, PNG, JPG and WEBP files are allowed.", "error");
+      showMessage("Only PDF, JPG and PNG files are allowed.", "error");
       event.target.value = "";
       return;
     }
@@ -781,7 +789,7 @@ export default function CustomsClearance({
       const fileInfo = {
         name: file.name,
         size: file.size,
-        type: file.type,
+        type: file.type || (file.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "image/jpeg"),
         dataUrl: reader.result
       };
 
@@ -790,9 +798,24 @@ export default function CustomsClearance({
         E17: fileInfo
       }));
 
-      showMessage(
-        "Shipping Bill attached. Enter and verify the document details, then save."
-      );
+      const existingRecord = shipment?.documents?.E17 || {};
+      const nextStatus =
+        existingRecord.status === "Confirmed" ? "Confirmed" : "Uploaded";
+
+      const saved = saveRecord("E17", {
+        ...existingRecord,
+        status: nextStatus,
+        data: existingRecord.data || {},
+        fileName: fileInfo.name,
+        fileSize: fileInfo.size,
+        fileType: fileInfo.type,
+        fileDataUrl: fileInfo.dataUrl,
+        uploadedAt: new Date().toISOString()
+      });
+
+      if (saved) {
+        showMessage("Shipping Bill uploaded successfully.");
+      }
     };
 
     reader.onerror = () => {
@@ -801,6 +824,36 @@ export default function CustomsClearance({
 
     reader.readAsDataURL(file);
     event.target.value = "";
+  };
+
+  const handleRemoveShippingBill = () => {
+    setAttachments(previous => {
+      const next = { ...previous };
+      delete next.E17;
+      return next;
+    });
+    setPreviewE17(false);
+
+    const existingRecord = shipment?.documents?.E17 || {};
+    saveRecord("E17", {
+      ...existingRecord,
+      status: "Not Started",
+      fileName: "",
+      fileSize: 0,
+      fileType: "",
+      fileDataUrl: "",
+      uploadedAt: "",
+      data: existingRecord.data || {}
+    });
+
+    showMessage("Shipping Bill removed.");
+  };
+
+  const formatFileSize = bytes => {
+    if (!bytes) return "";
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
   };
 
   const handleSaveShippingBill = event => {
@@ -1112,7 +1165,9 @@ export default function CustomsClearance({
   };
 
   const completedCount = DOCUMENTS.filter(doc =>
-    ["Generated", "Confirmed"].includes(getStatus(doc.id))
+    doc.id === "E17"
+      ? ["Uploaded", "Confirmed"].includes(getStatus(doc.id))
+      : ["Generated", "Confirmed"].includes(getStatus(doc.id))
   ).length;
 
   const totalFobValue = (currentForm.productLines || []).reduce(
@@ -1232,7 +1287,9 @@ export default function CustomsClearance({
                   <small>{status}</small>
                 </span>
 
-                {["Generated", "Confirmed"].includes(status) && (
+                {(doc.id === "E17"
+                  ? ["Uploaded", "Confirmed"].includes(status)
+                  : ["Generated", "Confirmed"].includes(status)) && (
                   <CheckCircle2 size={17} className="customs-tab-check" />
                 )}
               </button>
@@ -1287,17 +1344,7 @@ export default function CustomsClearance({
               <AlertCircle size={17} />
               <span>
                 <strong>LC Hold:</strong> Receive, review and confirm the Letter of Credit (E09)
-                before generating the Shipping Bill Checklist or filing the Shipping Bill.
-              </span>
-            </div>
-          )}
-
-          {activeDocument.id === "E17" && !checklistReady && (
-            <div className="customs-message error" style={{ marginBottom: 14 }}>
-              <AlertCircle size={17} />
-              <span>
-                Complete the pre-filing compliance checks and generate the Shipping Bill Checklist (E17C)
-                before uploading or saving the Shipping Bill.
+                before generating the Shipping Bill Checklist or uploading the Shipping Bill.
               </span>
             </div>
           )}
@@ -1319,51 +1366,165 @@ export default function CustomsClearance({
           )}
 
           {activeDocument.id === "E17" && (
-            <div className="customs-info-note">
-              <Upload size={17} />
-              The CHA files the Shipping Bill through Customs. Upload the actual
-              document received from the CHA here.
-            </div>
-          )}
-
-          {activeDocument.id === "E17" && (
             <section className="customs-upload-panel">
               <div>
-                <h4><Paperclip size={17} /> Actual Shipping Bill File</h4>
-                <p>Attach the PDF or image received from your CHA.</p>
+                <h4><Paperclip size={17} /> Upload Shipping Bill</h4>
+                <p>Upload the Shipping Bill received from your CHA (PDF, JPG or PNG · Max 3 MB).</p>
               </div>
 
-              <label className="customs-upload-btn">
-                <Upload size={15} />
-                {currentAttachment?.name ? "Replace File" : "Choose File"}
-                <input
-                  type="file"
-                  accept=".pdf,.png,.jpg,.jpeg,.webp"
-                  onChange={handleUpload}
-                  hidden
-                />
-              </label>
+              {!currentAttachment?.name ? (
+                e17UploadDisabled ? (
+                  <button
+                    type="button"
+                    className="customs-upload-btn"
+                    disabled
+                    aria-disabled="true"
+                    style={{ opacity: 0.55, cursor: "not-allowed" }}
+                    title={
+                      lcBlocked
+                        ? "Confirm Letter of Credit (E09) first"
+                        : "Complete and generate Shipping Bill Checklist (E17C) first"
+                    }
+                  >
+                    <Upload size={15} />
+                    Upload Shipping Bill
+                  </button>
+                ) : (
+                  <label className="customs-upload-btn">
+                    <Upload size={15} />
+                    Upload Shipping Bill
+                    <input
+                      type="file"
+                      accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/jpeg,image/png"
+                      onChange={handleUpload}
+                      hidden
+                    />
+                  </label>
+                )
+              ) : (
+                <div className="export-uploaded-item" style={{ marginTop: 12 }}>
+                  <div className="export-uploaded-info">
+                    <FileCheck size={18} />
+                    <div>
+                      <strong>{currentAttachment.name}</strong>
+                      <small>
+                        Status: {currentStatus === "Confirmed" ? "Confirmed" : "Uploaded"}
+                        {currentAttachment.size ? ` · ${formatFileSize(currentAttachment.size)}` : ""}
+                        {currentRecord.uploadedAt
+                          ? ` · ${new Date(currentRecord.uploadedAt).toLocaleString()}`
+                          : ""}
+                      </small>
+                    </div>
+                  </div>
 
-              {currentAttachment?.name && (
-                <div className="customs-attached-file">
-                  <FileCheck size={16} />
-                  <span>{currentAttachment.name}</span>
-                  {currentAttachment.dataUrl && (
-                    <span className="customs-file-saved">Attached</span>
+                  <div className="export-uploaded-actions" style={{ flexWrap: "wrap" }}>
+                    <span
+                      className={`export-status ${
+                        currentStatus === "Confirmed" ? "status-completed" : "status-progress"
+                      }`}
+                    >
+                      {currentStatus === "Confirmed" ? "Confirmed" : "Uploaded"}
+                    </span>
+
+                    <button
+                      type="button"
+                      className="customs-secondary-btn"
+                      onClick={() => setPreviewE17(prev => !prev)}
+                      disabled={!currentAttachment.dataUrl}
+                      title={
+                        currentAttachment.dataUrl
+                          ? "Preview uploaded Shipping Bill"
+                          : "Preview unavailable — please re-upload the file"
+                      }
+                    >
+                      <Eye size={14} />
+                      {previewE17 ? "Hide Preview" : "View"}
+                    </button>
+
+                    {e17UploadDisabled ? (
+                      <button
+                        type="button"
+                        className="customs-secondary-btn"
+                        disabled
+                        aria-disabled="true"
+                        style={{ opacity: 0.55, cursor: "not-allowed" }}
+                      >
+                        <Upload size={14} />
+                        Replace
+                      </button>
+                    ) : (
+                      <label className="customs-secondary-btn" style={{ cursor: "pointer", margin: 0 }}>
+                        <Upload size={14} />
+                        Replace
+                        <input
+                          type="file"
+                          accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/jpeg,image/png"
+                          onChange={handleUpload}
+                          hidden
+                        />
+                      </label>
+                    )}
+
+                    <button
+                      type="button"
+                      className="customs-remove-btn"
+                      onClick={handleRemoveShippingBill}
+                    >
+                      <Trash2 size={14} />
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {previewE17 && currentAttachment?.dataUrl && (
+                <div className="export-doc-preview">
+                  <div className="export-doc-preview-header">
+                    <strong>{currentAttachment.name}</strong>
+                    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      <a
+                        href={currentAttachment.dataUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="customs-secondary-btn"
+                        style={{ padding: "5px 10px", fontSize: 12 }}
+                      >
+                        Open in New Tab
+                      </a>
+                      <button
+                        type="button"
+                        className="customs-secondary-btn"
+                        style={{ padding: "5px 8px" }}
+                        onClick={() => setPreviewE17(false)}
+                        aria-label="Close preview"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  </div>
+                  {(currentAttachment.type || "").includes("pdf") ||
+                  currentAttachment.name.toLowerCase().endsWith(".pdf") ? (
+                    <iframe
+                      src={currentAttachment.dataUrl}
+                      title="Shipping Bill Preview"
+                    />
+                  ) : (
+                    <img
+                      src={currentAttachment.dataUrl}
+                      alt={currentAttachment.name}
+                    />
                   )}
                 </div>
               )}
-              <small>PDF, PNG, JPG or WEBP · Maximum 3 MB</small>
             </section>
           )}
 
+          {activeDocument.id !== "E17" && (
           <form
             onSubmit={
               activeDocument.id === "E16"
                 ? handleGenerateCHA
-                : activeDocument.id === "E17C"
-                  ? handleGenerateChecklist
-                  : handleSaveShippingBill
+                : handleGenerateChecklist
             }
           >
             {activeDocument.id === "E16" && (
@@ -1605,38 +1766,22 @@ export default function CustomsClearance({
               </>
             )}
           </form>
+          )}
 
-          {message && (
+          {message &&
+            !(
+              activeDocument.id === "E17" &&
+              messageType === "error" &&
+              e17UploadDisabled
+            ) && (
             <div className={`customs-message ${messageType === "error" ? "error" : "success"}`}>
               {messageType === "error" ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}
               <span>{message}</span>
             </div>
           )}
 
-          {activeDocument.id === "E17" && (
-            <div className="customs-confirm-panel">
-              <div>
-                <h4>Shipping Bill Confirmation</h4>
-                <p>
-                  Confirm only after checking the uploaded Shipping Bill and verifying
-                  that LEO has been granted.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                className="customs-primary-btn"
-                onClick={handleConfirmShippingBill}
-                disabled={currentStatus === "Confirmed"}
-              >
-                <Check size={16} />
-                {currentStatus === "Confirmed" ? "Confirmed" : "Confirm Shipping Bill"}
-              </button>
-            </div>
-          )}
-
-          {/* AI DOCUMENT VALIDATION / COMPARISON CHECK (E17C & E17) */}
-          {(activeDocument.id === "E17C" || activeDocument.id === "E17") && (() => {
+          {/* AI DOCUMENT VALIDATION / COMPARISON CHECK (E17C) */}
+          {activeDocument.id === "E17C" && (() => {
             const norm = v => String(v ?? "").trim().toLowerCase();
             const checks = [
               { label: "Buyer / Consignee", ref: shipment?.buyer || "", curr: currentForm.buyerName || "" },
@@ -1771,8 +1916,8 @@ export default function CustomsClearance({
         </button>
 
         <button type="button" className="customs-nav-btn customs-next-btn" onClick={() => {
-          if (getStatus("E17") !== "Confirmed") {
-            showMessage("Complete the Shipping Bill review and confirm it after LEO is Granted.", "error");
+          if (!["Uploaded", "Confirmed"].includes(getStatus("E17"))) {
+            showMessage("Upload the Shipping Bill (E17) before proceeding to Transportation.", "error");
             return;
           }
           onNext?.();

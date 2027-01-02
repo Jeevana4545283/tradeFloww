@@ -8,6 +8,7 @@ import {
   Wallet,
   Package,
   Users,
+  Shield,
   ShieldCheck,
   Settings,
   Search,
@@ -50,6 +51,7 @@ const exportStages = [
   { id: "setup", name: "Company Setup", icon: Building2 },
   { id: "order", name: "Orders & Contracts", icon: ClipboardList },
   { id: "preshipment", name: "Pre-Shipment", icon: FileText },
+  { id: "insurance", name: "Cargo Insurance", icon: Shield },
   { id: "customs", name: "Customs Clearance", icon: ShieldCheck },
   { id: "transport", name: "Transportation", icon: Ship },
   { id: "payment", name: "Payment & Closing", icon: Wallet }
