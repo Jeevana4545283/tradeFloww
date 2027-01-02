@@ -19,7 +19,11 @@ import {
   ShieldCheck,
   PackageCheck,
   Mail,
-  Download
+  Download,
+  Eye,
+  X,
+  Truck,
+  Scale
 } from "lucide-react";
 
 import "./Transportation.css";
@@ -248,6 +252,17 @@ const airDocument = {
   ]
 };
 
+const ewayBillFields = [
+  { name: "ewayBillNumber", label: "E-way Bill Number" },
+  { name: "ewayBillDate", label: "E-way Bill Date", type: "date" },
+  { name: "vehicleNumber", label: "Truck / Vehicle Number" },
+  { name: "ewayValidUntil", label: "Valid Until", type: "date" },
+  { name: "ewayTransporterName", label: "Transporter Name" },
+  { name: "ewayTransportMode", label: "Mode of Transport", type: "select", options: ["Road", "Rail", "Air", "Ship"] },
+  { name: "ewayPlaceOfDelivery", label: "Place of Delivery (PIN Code)" },
+  { name: "ewayTransportDocNo", label: "Transport Document No." }
+];
+
 const seaDocument = {
   id: "E19",
   name: "Ocean Bill of Lading",
@@ -286,14 +301,6 @@ const seaDocument = {
     { name: "weighbridgeSlip", label: "Weighbridge Slip Ref" },
     { name: "tareWeight", label: "Container Tare Weight (kg)", type: "number" },
     { name: "blReleaseInstruction", label: "B/L Release Instruction" },
-    { name: "ewayBillNumber", label: "E-way Bill Number (2-03)" },
-    { name: "ewayBillDate", label: "E-way Bill Date", type: "date" },
-    { name: "ewayValidUntil", label: "E-way Bill Valid Until", type: "date" },
-    { name: "ewayPlaceOfDelivery", label: "Place of Delivery (PIN Code)" },
-    { name: "ewayTransporterName", label: "Transporter Name" },
-    { name: "vehicleNumber", label: "Truck / Vehicle Number" },
-    { name: "ewayTransportMode", label: "Mode of Transport", type: "select", options: ["Road", "Rail", "Air", "Ship"] },
-    { name: "ewayTransportDocNo", label: "Transport Document No." },
     { name: "draftApprovalEmail", label: "Draft B/L Approval Email", type: "email" },
     { name: "specialInstructions", label: "Special Shipping Instructions", type: "textarea" },
     { name: "departureDate", label: "Requested Departure Date", type: "date" }
@@ -356,8 +363,9 @@ export default function Transportation({
   const leoDate = customsData.leoDate || "";
 
   const [showDocument, setShowDocument] = useState(false);
-  const [activeTab, setActiveTab] = useState("instructions");
+  const [activeTab, setActiveTab] = useState("eway");
   const [instructionData, setInstructionData] = useState({});
+  const [previewDraftBl, setPreviewDraftBl] = useState(false);
   const [reviewData, setReviewData] = useState({});
   const [containers, setContainers] = useState([]);
   const [attachment, setAttachment] = useState(null);
@@ -468,6 +476,7 @@ export default function Transportation({
       ...defaults,
       loadingLocation: "Factory",
       loadingDate: "",
+      portArrivalDate: "",
       cfsName: "",
       vgmWeight: "",
       vgmMethod: "",
@@ -485,7 +494,8 @@ export default function Transportation({
     setContainers(initialContainers);
     setAttachment(saved.attachment || null);
     setShowDocument(false);
-    setActiveTab("instructions");
+    setActiveTab(isSea ? "eway" : "instructions");
+    setPreviewDraftBl(false);
     setSavedMessage("");
   }, [shipment?.id, documentId]);
 
@@ -673,6 +683,105 @@ export default function Transportation({
     }
 
     return true;
+  };
+
+  const handleSaveSectionData = label => {
+    if (lcBlocked) {
+      showMessage(
+        "Receive, review and confirm the Letter of Credit (E09) before updating shipment dispatch details.",
+        "error"
+      );
+      return;
+    }
+
+    const success = updateDocument({
+      ...savedDocument,
+      instructionData,
+      containers: isSea ? containers : [],
+      reviewData,
+      attachment
+    });
+
+    if (success) {
+      showMessage(`${label} saved.`);
+    }
+  };
+
+  const draftBl = savedDocument.draftBl || null;
+
+  const handleDraftBlUpload = event => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const allowedTypes = ["application/pdf", "image/jpeg", "image/png"];
+    const validExtension = /\.(pdf|jpe?g|png)$/i.test(file.name);
+    if (!allowedTypes.includes(file.type) && !validExtension) {
+      showMessage("Only PDF, JPG and PNG files are allowed for Draft Bill of Lading.", "error");
+      event.target.value = "";
+      return;
+    }
+    if (file.size > MAX_FILE_SIZE) {
+      showMessage("File size must be 3 MB or less for browser storage.", "error");
+      event.target.value = "";
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      updateDocument({
+        ...savedDocument,
+        instructionData,
+        containers: isSea ? containers : [],
+        reviewData,
+        attachment,
+        draftBl: {
+          name: file.name,
+          size: file.size,
+          type: file.type || (file.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "image/jpeg"),
+          dataUrl: reader.result,
+          uploadedAt: new Date().toISOString(),
+          approved: false,
+          approvedAt: ""
+        }
+      });
+      showMessage("Draft Bill of Lading uploaded. Review it against Shipping Instructions, then approve.");
+    };
+    reader.onerror = () => showMessage("Unable to read the selected file.", "error");
+    reader.readAsDataURL(file);
+    event.target.value = "";
+  };
+
+  const handleRemoveDraftBl = () => {
+    setPreviewDraftBl(false);
+    updateDocument({
+      ...savedDocument,
+      instructionData,
+      containers: isSea ? containers : [],
+      reviewData,
+      attachment,
+      draftBl: null
+    });
+    showMessage("Draft Bill of Lading removed.");
+  };
+
+  const handleApproveDraftBl = () => {
+    if (!draftBl?.dataUrl) {
+      showMessage("Upload the Draft Bill of Lading before approving.", "error");
+      return;
+    }
+    updateDocument({
+      ...savedDocument,
+      instructionData,
+      containers: isSea ? containers : [],
+      reviewData,
+      attachment,
+      draftBl: {
+        ...draftBl,
+        approved: true,
+        approvedAt: new Date().toISOString()
+      }
+    });
+    showMessage("Draft Bill of Lading approved.");
   };
 
   const handleSaveInstructions = event => {
@@ -1074,145 +1183,163 @@ export default function Transportation({
     </div>
   );
 
-  const renderLoadingAndVgm = () => (
-    <>
-      <div className="transport-container-section">
-        <div className="transport-container-heading">
-          <div>
-            <h4>Loading Location</h4>
-            <p>
-              Choose where the cargo is loaded. CFS loading must wait for Customs LEO.
-            </p>
-          </div>
+  const renderLoadingSection = () => (
+    <div className="transport-container-section">
+      <div className="transport-container-heading">
+        <div>
+          <h4>Loading and Port Entry</h4>
+          <p>
+            Record where the cargo is loaded, when it reaches the port or CFS, and the port gate-in date.
+            Customs gives the Let Export Order (LEO) only after goods reach the port or CFS, so LEO does not block the arrival date.
+          </p>
         </div>
-
-        <div className="transport-fields-grid">
-          <div className="transport-field">
-            <label>Loading Location *</label>
-            <select
-              value={instructionData.loadingLocation || "Factory"}
-              onChange={event =>
-                handleInstructionChange("loadingLocation", event.target.value)
-              }
-            >
-              <option value="Factory">Factory Loading</option>
-              <option value="CFS">CFS Loading</option>
-            </select>
-          </div>
-
-          <div className="transport-field">
-            <label>Loading Date</label>
-            <input
-              type="date"
-              max={todayISO()}
-              value={instructionData.loadingDate || ""}
-              onChange={event =>
-                handleInstructionChange("loadingDate", event.target.value)
-              }
-            />
-          </div>
-
-          {loadingAtCFS && (
-            <div className="transport-field">
-              <label>CFS Name / Location</label>
-              <input
-                value={instructionData.cfsName || ""}
-                placeholder="Enter freight station name"
-                onChange={event =>
-                  handleInstructionChange("cfsName", event.target.value)
-                }
-              />
-            </div>
-          )}
-
-          <div className="transport-field">
-            <label>Port Gate-In Date</label>
-            <input
-              type="date"
-              max={todayISO()}
-              disabled={!portEntryReady}
-              value={instructionData.gateInDate || ""}
-              onChange={event =>
-                handleInstructionChange("gateInDate", event.target.value)
-              }
-            />
-          </div>
-        </div>
-
-        {loadingAtCFS && !leoGranted && (
-          <div className="transport-warning">
-            <AlertCircle size={17} />
-            CFS loading is blocked until the Customs LEO is granted.
-          </div>
-        )}
       </div>
 
-      <div className="transport-container-section">
-        <div className="transport-container-heading">
-          <div>
-            <h4>Verified Gross Mass (VGM)</h4>
-            <p>VGM verification is required before sea cargo port entry.</p>
-          </div>
-        </div>
-
-        <div className="transport-fields-grid">
-          <div className="transport-field">
-            <label>Verified Gross Weight *</label>
-            <input
-              type="number"
-              min="0"
-              step="any"
-              value={instructionData.vgmWeight || ""}
-              placeholder="Enter VGM weight"
-              onChange={event =>
-                handleInstructionChange("vgmWeight", event.target.value)
-              }
-            />
-          </div>
-
-          <div className="transport-field">
-            <label>VGM Method *</label>
-            <select
-              value={instructionData.vgmMethod || ""}
-              onChange={event =>
-                handleInstructionChange("vgmMethod", event.target.value)
-              }
-            >
-              <option value="">Select VGM method</option>
-              <option value="Method 1 - Weigh packed container">
-                Method 1 - Weigh packed container
-              </option>
-              <option value="Method 2 - Calculate total weight">
-                Method 2 - Calculate total weight
-              </option>
-            </select>
-          </div>
-
-          <div className="transport-field">
-            <label>VGM Submission Date</label>
-            <input
-              type="date"
-              max={todayISO()}
-              value={instructionData.vgmDate || ""}
-              onChange={event =>
-                handleInstructionChange("vgmDate", event.target.value)
-              }
-            />
-          </div>
-        </div>
-
-        <label className="transport-vgm-check">
-          <input
-            type="checkbox"
-            checked={Boolean(instructionData.vgmVerified)}
+      <div className="transport-fields-grid">
+        <div className="transport-field">
+          <label>Loading Location *</label>
+          <select
+            value={instructionData.loadingLocation || "Factory"}
             onChange={event =>
-              handleInstructionChange("vgmVerified", event.target.checked)
+              handleInstructionChange("loadingLocation", event.target.value)
+            }
+          >
+            <option value="Factory">Factory Loading</option>
+            <option value="CFS">CFS Loading</option>
+          </select>
+        </div>
+
+        <div className="transport-field">
+          <label>Loading Date</label>
+          <input
+            type="date"
+            max={todayISO()}
+            value={instructionData.loadingDate || ""}
+            onChange={event =>
+              handleInstructionChange("loadingDate", event.target.value)
             }
           />
-          I confirm that the VGM details have been verified.
-        </label>
+        </div>
+
+        {loadingAtCFS && (
+          <div className="transport-field">
+            <label>CFS Name / Location</label>
+            <input
+              value={instructionData.cfsName || ""}
+              placeholder="Enter freight station name"
+              onChange={event =>
+                handleInstructionChange("cfsName", event.target.value)
+              }
+            />
+          </div>
+        )}
+
+        <div className="transport-field">
+          <label>Date Goods Reach Port / CFS</label>
+          <input
+            type="date"
+            max={todayISO()}
+            value={instructionData.portArrivalDate || ""}
+            onChange={event =>
+              handleInstructionChange("portArrivalDate", event.target.value)
+            }
+          />
+        </div>
+
+        <div className="transport-field">
+          <label>Port Gate-In Date</label>
+          <input
+            type="date"
+            max={todayISO()}
+            disabled={!vgmCompleted}
+            title={
+              vgmCompleted
+                ? "Enter port gate-in date"
+                : "Complete the VGM page first to unlock Port Gate-In Date"
+            }
+            value={instructionData.gateInDate || ""}
+            onChange={event =>
+              handleInstructionChange("gateInDate", event.target.value)
+            }
+          />
+        </div>
       </div>
-    </>
+
+      {!vgmCompleted && (
+        <div className="transport-warning">
+          <AlertCircle size={17} />
+          Port Gate-In Date opens after the VGM page is completed and confirmed.
+        </div>
+      )}
+    </div>
+  );
+
+  const renderVgmSection = () => (
+    <div className="transport-container-section">
+      <div className="transport-container-heading">
+        <div>
+          <h4>Verified Gross Mass (VGM)</h4>
+          <p>Enter the verified gross weight, VGM method, and submission date before port gate-in.</p>
+        </div>
+      </div>
+
+      <div className="transport-fields-grid">
+        <div className="transport-field">
+          <label>Verified Gross Weight *</label>
+          <input
+            type="number"
+            min="0"
+            step="any"
+            value={instructionData.vgmWeight || ""}
+            placeholder="Enter VGM weight"
+            onChange={event =>
+              handleInstructionChange("vgmWeight", event.target.value)
+            }
+          />
+        </div>
+
+        <div className="transport-field">
+          <label>VGM Method *</label>
+          <select
+            value={instructionData.vgmMethod || ""}
+            onChange={event =>
+              handleInstructionChange("vgmMethod", event.target.value)
+            }
+          >
+            <option value="">Select VGM method</option>
+            <option value="Method 1 - Weigh packed container">
+              Method 1 - Weigh packed container
+            </option>
+            <option value="Method 2 - Calculate total weight">
+              Method 2 - Calculate total weight
+            </option>
+          </select>
+        </div>
+
+        <div className="transport-field">
+          <label>VGM Submission Date</label>
+          <input
+            type="date"
+            max={todayISO()}
+            value={instructionData.vgmDate || ""}
+            onChange={event =>
+              handleInstructionChange("vgmDate", event.target.value)
+            }
+          />
+        </div>
+      </div>
+
+      <label className="transport-vgm-check">
+        <input
+          type="checkbox"
+          checked={Boolean(instructionData.vgmVerified)}
+          onChange={event =>
+            handleInstructionChange("vgmVerified", event.target.checked)
+          }
+        />
+        I confirm that the VGM details have been verified.
+      </label>
+    </div>
   );
 
   const renderReadiness = () => (
@@ -1527,6 +1654,33 @@ export default function Transportation({
             {isSea && (
               <div className="shipment-document-section">
                 <div>
+                  <span className="transport-eyebrow">STEP 1 · ROAD PERMIT</span>
+                  <h3>E-way Bill</h3>
+                  <p>
+                    {instructionData.ewayBillNumber
+                      ? `E-way Bill No: ${instructionData.ewayBillNumber} · Vehicle: ${instructionData.vehicleNumber || "—"}`
+                      : "Record the GST e-way bill generated on the portal before the truck leaves for the port."}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  className="transport-secondary-btn"
+                  onClick={() => {
+                    setShowDocument(true);
+                    setActiveTab("eway");
+                    setPreviewDraftBl(false);
+                    setSavedMessage("");
+                  }}
+                >
+                  Open E-way Bill <ArrowRight size={15} />
+                </button>
+              </div>
+            )}
+
+            {isSea && (
+              <div className="shipment-document-section">
+                <div>
                   <span className="transport-eyebrow">CUSTOMS & PORT ENTRY</span>
                   <h3>{portEntryReady ? "Port Entry Ready" : "Port Entry Pending"}</h3>
                   <p>
@@ -1549,6 +1703,7 @@ export default function Transportation({
                 onClick={() => {
                   setShowDocument(true);
                   setActiveTab("instructions");
+                  setPreviewDraftBl(false);
                   setSavedMessage("");
                 }}
               >
@@ -1747,221 +1902,516 @@ export default function Transportation({
         </>
       ) : (
         <>
-          <div className="transport-header">
-            <div>
-              <button
-                type="button"
-                className="transport-back-btn"
-                onClick={() => {
-                  setShowDocument(false);
-                  setSavedMessage("");
-                }}
-              >
-                <ArrowLeft size={16} /> Back to Transportation
-              </button>
+          {(() => {
+            const steps = isSea
+              ? [
+                  { id: "eway", label: "E-way Bill", sub: instructionData.ewayBillNumber ? "Recorded" : "Road Permit", icon: Truck, done: Boolean(instructionData.ewayBillNumber) },
+                  { id: "instructions", label: "Shipping Instructions", sub: savedDocument.instructionStatus || "Exporter Form", icon: FileText, done: savedDocument.instructionStatus === "Prepared" },
+                  { id: "vgm", label: "VGM", sub: vgmCompleted ? "Verified" : "Pending", icon: Scale, done: vgmCompleted },
+                  { id: "loading", label: "Loading and Port Entry", sub: instructionData.gateInDate ? "Gate-In Recorded" : "Factory / CFS", icon: PackageCheck, done: Boolean(instructionData.portArrivalDate || instructionData.gateInDate) },
+                  { id: "draft", label: "Draft Bill of Lading", sub: draftBl?.approved ? "Approved" : draftBl?.name ? "Uploaded" : "Pending", icon: Eye, done: Boolean(draftBl?.approved) },
+                  { id: "received", label: "Bill of Lading", sub: status, icon: Ship, done: status === "Confirmed" }
+                ]
+              : [
+                  { id: "eway", label: "E-way Bill", sub: instructionData.ewayBillNumber ? "Recorded" : "Road Permit", icon: Truck, done: Boolean(instructionData.ewayBillNumber) },
+                  { id: "instructions", label: "Shipping Instructions", sub: savedDocument.instructionStatus || "Exporter Form", icon: FileText, done: savedDocument.instructionStatus === "Prepared" },
+                  { id: "received", label: activeDocument.name, sub: status, icon: Plane, done: status === "Confirmed" }
+                ];
+            const currentStep = steps.find(s => s.id === activeTab) || steps[0];
+            const StepIcon = currentStep.icon;
+            const completedSteps = steps.filter(s => s.done).length;
+            const isDraftPdf =
+              (draftBl?.type || "").includes("pdf") ||
+              (draftBl?.name || "").toLowerCase().endsWith(".pdf");
 
-              <span className="transport-eyebrow">
-                EXPORT DOCUMENTATION / TRANSPORTATION / {documentId}
-              </span>
-              <h2>{activeDocument.name}</h2>
-              <p>Prepare Shipping Instructions and record the carrier-issued document.</p>
-            </div>
-
-            <div className="transport-progress-info">
-              <strong>{status === "Confirmed" ? "1 of 1 completed" : "0 of 1 completed"}</strong>
-              <div className="transport-progress-track">
-                <span style={{ width: status === "Confirmed" ? "100%" : "0%" }} />
-              </div>
-            </div>
-          </div>
-
-          <div className="transport-layout">
-            <aside className="transport-sidebar">
-              <div className="transport-sidebar-heading">
-                <span>TRANSPORT DOCUMENT</span>
-                <strong>{activeDocument.mode} Shipment</strong>
-              </div>
-
-              <div className="transport-document-tab active">
-                <span className="transport-tab-icon"><ActiveIcon size={18} /></span>
-                <span className="transport-tab-text">
-                  <small>{documentId}</small>
-                  <strong>{activeDocument.name}</strong>
-                  <small>{status}</small>
-                </span>
-                {status === "Confirmed" && <CheckCircle2 size={17} className="transport-tab-check" />}
-              </div>
-            </aside>
-
-            <main className="transport-form-card">
-              <div className="transport-form-heading">
-                <div className="transport-heading-icon"><ActiveIcon size={21} /></div>
-                <div>
-                  <span>{documentId} DOCUMENT · {activeDocument.mode.toUpperCase()}</span>
-                  <h3>{activeDocument.name}</h3>
-                  <p>{activeDocument.description}</p>
-                </div>
-              </div>
-
-              <div className="transport-tabs">
-                <button
-                  type="button"
-                  className={activeTab === "instructions" ? "active" : ""}
-                  onClick={() => {
-                    setActiveTab("instructions");
-                    setSavedMessage("");
-                  }}
-                >
-                  <FileText size={15} /> Shipping Instructions
-                </button>
-
-                <button
-                  type="button"
-                  className={activeTab === "received" ? "active" : ""}
-                  onClick={() => {
-                    setActiveTab("received");
-                    setSavedMessage("");
-                  }}
-                >
-                  <Upload size={15} /> Received Document
-                </button>
-              </div>
-
-              {activeTab === "instructions" ? (
-                <form onSubmit={handleSaveInstructions}>
-                  {isSea && renderBookingInformation()}
-
-                  <div className="transport-instruction-note">
-                    <FileText size={17} />
-                    <div>
-                      <strong>Shipping Instructions — Exporter Prepared</strong>
-                      <p>
-                        Enter shipment details, save the instructions, print them as PDF
-                        and share them with the airline or shipping line manually.
-                        This does not create an AWB or Bill of Lading.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="transport-attachment-section">
-                    <div>
-                      <strong>Company & Shipment Details</strong>
-                      <p>Company and shipment details are prefilled. Refresh if the profile changes.</p>
-                    </div>
-                    <button type="button" className="transport-secondary-btn" onClick={handleAutofill}>
-                      <RefreshCw size={15} /> Autofill Details
-                    </button>
-                  </div>
-
-                  <div className="transport-fields-grid">
-                    {renderFields(activeDocument.fields, instructionData, handleInstructionChange)}
-                  </div>
-
-                  {isSea && (
-                    <>
-                      {renderContainers()}
-                      {renderLoadingAndVgm()}
-                      {renderReadiness()}
-                    </>
-                  )}
-
-                  {savedMessage && (
-                    <div className={`transport-success-message ${messageType === "error" ? "transport-error-message" : ""}`}>
-                      {messageType === "error" ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}
-                      {savedMessage}
-                    </div>
-                  )}
-
-                  <div className="transport-form-actions">
-                    <span><FileText size={15} /> {documentId} · Shipping Instructions</span>
-                    <div className="transport-action-group">
-                      <button type="submit" className="transport-secondary-btn">
-                        <Save size={16} /> Save Instructions
-                      </button>
-                      <button type="button" className="transport-save-btn" onClick={handleDownloadInstructionsPdf}>
-                        <Download size={16} /> Download PDF
-                      </button>
-                      <button type="button" className="transport-save-btn" onClick={handlePrintInstructions}>
-                        <Printer size={16} /> Print
-                      </button>
-                    </div>
-                  </div>
-                </form>
-              ) : (
-                <div>
-                  <div className="transport-attachment-section">
-                    <div>
-                      <strong>Upload {activeDocument.name}</strong>
-                      <p>
-                        Upload the actual document issued by the airline, shipping line
-                        or freight forwarder. TradeFlow does not generate this document.
-                      </p>
-                    </div>
-
-                    <label className="transport-upload-btn">
-                      <Upload size={15} /> Upload File
-                      <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={handleAttachment} />
-                    </label>
-
-                    {attachment && (
-                      <div className="transport-attached-file">
-                        <Paperclip size={15} />
-                        <span>{attachment.name}</span>
-                        <small>{(attachment.size / 1024).toFixed(1)} KB</small>
-                      </div>
-                    )}
-                  </div>
-
-                  <form onSubmit={handleSaveReview}>
-                    <div className="transport-instruction-note">
-                      <FileText size={17} />
-                      <div>
-                        <strong>Review Carrier-Issued Document</strong>
-                        <p>Compare these details with the uploaded AWB or Bill of Lading.</p>
-                      </div>
-                    </div>
-
-                    <div className="transport-fields-grid">
-                      {renderFields(activeDocument.reviewFields, reviewData, handleReviewChange)}
-                    </div>
-
-                    {isSea && renderOriginalBLRelease()}
-                    {renderDestinationDelivery()}
-
-                    {savedMessage && (
-                      <div className={`transport-success-message ${messageType === "error" ? "transport-error-message" : ""}`}>
-                        {messageType === "error" ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}
-                        {savedMessage}
-                      </div>
-                    )}
-
-                    <div className="transport-form-actions">
-                      <span><FileText size={15} /> {documentId} · Received Document</span>
-                      <button type="submit" className="transport-save-btn">
-                        <Save size={16} /> Save Review Details
-                      </button>
-                    </div>
-                  </form>
-
-                  <div className="transport-form-actions">
-                    <span>
-                      {status === "Confirmed"
-                        ? "Document confirmed"
-                        : "Confirm only after checking the uploaded document"}
-                    </span>
+            return (
+              <>
+                <div className="transport-header">
+                  <div>
                     <button
                       type="button"
-                      className="transport-save-btn"
-                      onClick={handleConfirm}
-                      disabled={!attachment?.dataUrl || status === "Confirmed"}
+                      className="transport-back-btn"
+                      onClick={() => {
+                        setShowDocument(false);
+                        setSavedMessage("");
+                      }}
                     >
-                      <Check size={16} /> Confirm Document
+                      <ArrowLeft size={16} /> Back to Transportation
                     </button>
+
+                    <span className="transport-eyebrow">
+                      EXPORT DOCUMENTATION / TRANSPORTATION / {documentId}
+                    </span>
+                    <h2>{currentStep.label}</h2>
+                    <p>
+                      {activeTab === "eway" && "Record the GST e-way bill generated on the government portal before moving goods to the port."}
+                      {activeTab === "instructions" && "Prepare Shipping Instructions and Container Details to share with the freight forwarder."}
+                      {activeTab === "vgm" && "Enter the Verified Gross Mass details and confirm VGM submission before port gate-in."}
+                      {activeTab === "loading" && "Record loading location, port/CFS arrival date, port gate-in date, and review readiness checks."}
+                      {activeTab === "draft" && "Upload the Draft Bill of Lading received from the freight forwarder, check against Shipping Instructions, and approve."}
+                      {activeTab === "received" && "Upload the final carrier-issued Bill of Lading after the ship sails and record its number and date."}
+                    </p>
+                  </div>
+
+                  <div className="transport-progress-info">
+                    <strong>{completedSteps} of {steps.length} completed</strong>
+                    <div className="transport-progress-track">
+                      <span style={{ width: `${(completedSteps / steps.length) * 100}%` }} />
+                    </div>
                   </div>
                 </div>
-              )}
-            </main>
-          </div>
+
+                <div className="transport-layout">
+                  <aside className="transport-sidebar">
+                    <div className="transport-sidebar-heading">
+                      <span>TRANSPORTATION STEPS</span>
+                      <strong>{activeDocument.mode} Shipment</strong>
+                    </div>
+
+                    {steps.map((step, idx) => {
+                      const SIcon = step.icon;
+                      return (
+                        <button
+                          type="button"
+                          key={step.id}
+                          className={`transport-document-tab ${activeTab === step.id ? "active" : ""}`}
+                          onClick={() => {
+                            setActiveTab(step.id);
+                            setSavedMessage("");
+                          }}
+                        >
+                          <span className="transport-tab-icon"><SIcon size={17} /></span>
+                          <span className="transport-tab-text">
+                            <small>Step {idx + 1}</small>
+                            <strong>{step.label}</strong>
+                            <small>{step.sub}</small>
+                          </span>
+                          {step.done && <CheckCircle2 size={16} className="transport-tab-check" />}
+                        </button>
+                      );
+                    })}
+                  </aside>
+
+                  <main className="transport-form-card">
+                    <div className="transport-form-heading">
+                      <div className="transport-heading-icon"><StepIcon size={21} /></div>
+                      <div>
+                        <span>{documentId} · {activeDocument.mode.toUpperCase()}</span>
+                        <h3>{currentStep.label}</h3>
+                        <p>
+                          {activeTab === "eway" && "Invoice details are already stored in the system. Only enter the e-way bill details below."}
+                          {activeTab === "instructions" && activeDocument.description}
+                          {activeTab === "vgm" && "Required before sea cargo port gate-in."}
+                          {activeTab === "loading" && "Port gate-in opens after VGM is complete. LEO does not block the port/CFS arrival date."}
+                          {activeTab === "draft" && "Review the draft B/L received from the freight forwarder before approving."}
+                          {activeTab === "received" && "Opens after Customs grants the Let Export Order (LEO)."}
+                        </p>
+                      </div>
+                    </div>
+
+                    {activeTab === "eway" ? (
+                      <form
+                        onSubmit={event => {
+                          event.preventDefault();
+                          handleSaveSectionData("E-way Bill");
+                        }}
+                      >
+                        <div className="record-summary-strip">
+                          <div className="record-summary-title">Already on record (from Commercial Invoice)</div>
+                          <div className="record-summary-grid">
+                            <div><span>Invoice No.</span><strong>{instructionData.invoiceNumber || "—"}</strong></div>
+                            <div><span>Goods</span><strong>{shipment?.product || "—"}</strong></div>
+                            <div><span>Value</span><strong>{shipment?.currency || "USD"} {Number(shipment?.value || 0).toLocaleString("en-IN")}</strong></div>
+                            <div><span>Port of Loading</span><strong>{instructionData.portOfLoading || "—"}</strong></div>
+                          </div>
+                        </div>
+
+                        <div className="transport-instruction-note">
+                          <Truck size={17} />
+                          <div>
+                            <strong>E-way Bill (GST Road Permit)</strong>
+                            <p>
+                              Required when the consignment value exceeds ₹50,000. Generate the e-way bill on the GST portal
+                              using the truck vehicle number, record it here, and share it with the transporter before dispatch.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="transport-fields-grid">
+                          {renderFields(ewayBillFields, instructionData, handleInstructionChange)}
+                        </div>
+
+                        {savedMessage && (
+                          <div className={`transport-success-message ${messageType === "error" ? "transport-error-message" : ""}`}>
+                            {messageType === "error" ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}
+                            {savedMessage}
+                          </div>
+                        )}
+
+                        <div className="transport-form-actions">
+                          <span><Truck size={15} /> E-way Bill</span>
+                          <div className="transport-action-group">
+                            <button type="submit" className="transport-save-btn">
+                              <Save size={16} /> Save E-way Bill
+                            </button>
+                            <button
+                              type="button"
+                              className="transport-secondary-btn"
+                              onClick={() => {
+                                setActiveTab("instructions");
+                                setSavedMessage("");
+                              }}
+                            >
+                              Next: Shipping Instructions <ArrowRight size={15} />
+                            </button>
+                          </div>
+                        </div>
+                      </form>
+                    ) : activeTab === "instructions" ? (
+                      <form onSubmit={handleSaveInstructions}>
+                        {isSea && renderBookingInformation()}
+
+                        <div className="transport-instruction-note">
+                          <FileText size={17} />
+                          <div>
+                            <strong>Shipping Instructions — Exporter Prepared</strong>
+                            <p>
+                              Enter shipment details, save the instructions, print them as PDF
+                              and share them with the freight forwarder manually.
+                              E-way bill, VGM, Loading, and Draft B/L each have their own dedicated pages.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="transport-attachment-section">
+                          <div>
+                            <strong>Company & Shipment Details</strong>
+                            <p>Company and shipment details are prefilled. Refresh if the profile changes.</p>
+                          </div>
+                          <button type="button" className="transport-secondary-btn" onClick={handleAutofill}>
+                            <RefreshCw size={15} /> Autofill Details
+                          </button>
+                        </div>
+
+                        <div className="transport-fields-grid">
+                          {renderFields(activeDocument.fields, instructionData, handleInstructionChange)}
+                        </div>
+
+                        {isSea && renderContainers()}
+
+                        {savedMessage && (
+                          <div className={`transport-success-message ${messageType === "error" ? "transport-error-message" : ""}`}>
+                            {messageType === "error" ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}
+                            {savedMessage}
+                          </div>
+                        )}
+
+                        <div className="transport-form-actions">
+                          <span><FileText size={15} /> {documentId} · Shipping Instructions</span>
+                          <div className="transport-action-group">
+                            <button type="submit" className="transport-secondary-btn">
+                              <Save size={16} /> Save Instructions
+                            </button>
+                            <button type="button" className="transport-save-btn" onClick={handleDownloadInstructionsPdf}>
+                              <Download size={16} /> Download PDF
+                            </button>
+                            <button type="button" className="transport-save-btn" onClick={handlePrintInstructions}>
+                              <Printer size={16} /> Print
+                            </button>
+                          </div>
+                        </div>
+                      </form>
+                    ) : activeTab === "vgm" ? (
+                      <form
+                        onSubmit={event => {
+                          event.preventDefault();
+                          handleSaveSectionData("VGM details");
+                        }}
+                      >
+                        {renderVgmSection()}
+
+                        {savedMessage && (
+                          <div className={`transport-success-message ${messageType === "error" ? "transport-error-message" : ""}`}>
+                            {messageType === "error" ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}
+                            {savedMessage}
+                          </div>
+                        )}
+
+                        <div className="transport-form-actions">
+                          <span><Scale size={15} /> VGM (Verified Gross Mass)</span>
+                          <div className="transport-action-group">
+                            <button type="submit" className="transport-save-btn">
+                              <Save size={16} /> Save VGM
+                            </button>
+                            <button
+                              type="button"
+                              className="transport-secondary-btn"
+                              onClick={() => {
+                                setActiveTab("loading");
+                                setSavedMessage("");
+                              }}
+                            >
+                              Next: Loading & Port Entry <ArrowRight size={15} />
+                            </button>
+                          </div>
+                        </div>
+                      </form>
+                    ) : activeTab === "loading" ? (
+                      <form
+                        onSubmit={event => {
+                          event.preventDefault();
+                          handleSaveSectionData("Loading and Port Entry details");
+                        }}
+                      >
+                        {renderLoadingSection()}
+                        {renderReadiness()}
+
+                        {savedMessage && (
+                          <div className={`transport-success-message ${messageType === "error" ? "transport-error-message" : ""}`}>
+                            {messageType === "error" ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}
+                            {savedMessage}
+                          </div>
+                        )}
+
+                        <div className="transport-form-actions">
+                          <span><PackageCheck size={15} /> Loading and Port Entry</span>
+                          <div className="transport-action-group">
+                            <button type="submit" className="transport-save-btn">
+                              <Save size={16} /> Save Loading & Port Entry
+                            </button>
+                            <button
+                              type="button"
+                              className="transport-secondary-btn"
+                              onClick={() => {
+                                setActiveTab("draft");
+                                setSavedMessage("");
+                              }}
+                            >
+                              Next: Draft Bill of Lading <ArrowRight size={15} />
+                            </button>
+                          </div>
+                        </div>
+                      </form>
+                    ) : activeTab === "draft" ? (
+                      <div>
+                        <div className="transport-attachment-section">
+                          <div>
+                            <strong>Upload Draft Bill of Lading</strong>
+                            <p>
+                              Upload the draft B/L received from the freight forwarder (PDF, JPG or PNG · Max 3 MB).
+                              Check it against your Shipping Instructions before approving.
+                            </p>
+                          </div>
+
+                          {!draftBl?.name ? (
+                            <label className="transport-upload-btn">
+                              <Upload size={15} /> Upload Draft B/L
+                              <input
+                                type="file"
+                                accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                                onChange={handleDraftBlUpload}
+                              />
+                            </label>
+                          ) : (
+                            <div className="export-uploaded-item" style={{ marginTop: 12 }}>
+                              <div className="export-uploaded-info">
+                                <Paperclip size={17} />
+                                <div>
+                                  <strong>{draftBl.name}</strong>
+                                  <small>
+                                    Status: {draftBl.approved ? "Approved" : "Uploaded"}
+                                    {draftBl.size ? ` · ${(draftBl.size / 1024).toFixed(1)} KB` : ""}
+                                    {draftBl.uploadedAt ? ` · ${new Date(draftBl.uploadedAt).toLocaleString()}` : ""}
+                                  </small>
+                                </div>
+                              </div>
+
+                              <div className="export-uploaded-actions" style={{ flexWrap: "wrap" }}>
+                                <span className={`export-status ${draftBl.approved ? "status-completed" : "status-progress"}`}>
+                                  {draftBl.approved ? "Approved" : "Pending Review"}
+                                </span>
+                                <button
+                                  type="button"
+                                  className="transport-secondary-btn"
+                                  onClick={() => setPreviewDraftBl(prev => !prev)}
+                                  disabled={!draftBl.dataUrl}
+                                >
+                                  <Eye size={14} /> {previewDraftBl ? "Hide Preview" : "View"}
+                                </button>
+                                <label className="transport-secondary-btn" style={{ cursor: "pointer", margin: 0 }}>
+                                  <Upload size={14} /> Replace
+                                  <input
+                                    type="file"
+                                    accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                                    onChange={handleDraftBlUpload}
+                                    hidden
+                                  />
+                                </label>
+                                <button
+                                  type="button"
+                                  className="export-order-remove-btn"
+                                  onClick={handleRemoveDraftBl}
+                                >
+                                  <Trash2 size={14} /> Delete
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {previewDraftBl && draftBl?.dataUrl && (
+                            <div className="export-doc-preview">
+                              <div className="export-doc-preview-header">
+                                <strong>{draftBl.name}</strong>
+                                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                                  <a
+                                    href={draftBl.dataUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="transport-secondary-btn"
+                                    style={{ padding: "5px 10px", fontSize: 12 }}
+                                  >
+                                    Open in New Tab
+                                  </a>
+                                  <button
+                                    type="button"
+                                    className="transport-secondary-btn"
+                                    style={{ padding: "5px 8px" }}
+                                    onClick={() => setPreviewDraftBl(false)}
+                                    aria-label="Close preview"
+                                  >
+                                    <X size={14} />
+                                  </button>
+                                </div>
+                              </div>
+                              {isDraftPdf ? (
+                                <iframe src={draftBl.dataUrl} title="Draft Bill of Lading Preview" />
+                              ) : (
+                                <img src={draftBl.dataUrl} alt={draftBl.name} />
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {savedMessage && (
+                          <div className={`transport-success-message ${messageType === "error" ? "transport-error-message" : ""}`}>
+                            {messageType === "error" ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}
+                            {savedMessage}
+                          </div>
+                        )}
+
+                        <div className="transport-form-actions">
+                          <span>
+                            {draftBl?.approved
+                              ? "Draft Bill of Lading approved"
+                              : "Approve after verifying against Shipping Instructions"}
+                          </span>
+                          <div className="transport-action-group">
+                            <button
+                              type="button"
+                              className="transport-save-btn"
+                              onClick={handleApproveDraftBl}
+                              disabled={!draftBl?.dataUrl || draftBl?.approved}
+                            >
+                              <Check size={16} /> {draftBl?.approved ? "Approved" : "Approve Draft B/L"}
+                            </button>
+                            <button
+                              type="button"
+                              className="transport-secondary-btn"
+                              onClick={() => {
+                                setActiveTab("received");
+                                setSavedMessage("");
+                              }}
+                            >
+                              Next: Bill of Lading <ArrowRight size={15} />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div>
+                        {isSea && !leoGranted && (
+                          <div className="transport-warning" style={{ marginBottom: 14 }}>
+                            <AlertCircle size={17} />
+                            Note: The final Bill of Lading opens after Customs grants the Let Export Order (LEO) on Shipping Bill (E17).
+                          </div>
+                        )}
+
+                        <div className="transport-attachment-section">
+                          <div>
+                            <strong>Upload {activeDocument.name}</strong>
+                            <p>
+                              Upload the actual document issued by the airline, shipping line
+                              or freight forwarder. TradeFlow does not generate this document.
+                            </p>
+                          </div>
+
+                          <label className="transport-upload-btn">
+                            <Upload size={15} /> Upload File
+                            <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={handleAttachment} />
+                          </label>
+
+                          {attachment && (
+                            <div className="transport-attached-file">
+                              <Paperclip size={15} />
+                              <span>{attachment.name}</span>
+                              <small>{(attachment.size / 1024).toFixed(1)} KB</small>
+                            </div>
+                          )}
+                        </div>
+
+                        <form onSubmit={handleSaveReview}>
+                          <div className="transport-instruction-note">
+                            <FileText size={17} />
+                            <div>
+                              <strong>Review Carrier-Issued Document</strong>
+                              <p>Compare these details with the uploaded AWB or Bill of Lading.</p>
+                            </div>
+                          </div>
+
+                          <div className="transport-fields-grid">
+                            {renderFields(activeDocument.reviewFields, reviewData, handleReviewChange)}
+                          </div>
+
+                          {isSea && renderOriginalBLRelease()}
+                          {renderDestinationDelivery()}
+
+                          {savedMessage && (
+                            <div className={`transport-success-message ${messageType === "error" ? "transport-error-message" : ""}`}>
+                              {messageType === "error" ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}
+                              {savedMessage}
+                            </div>
+                          )}
+
+                          <div className="transport-form-actions">
+                            <span><FileText size={15} /> {documentId} · Bill of Lading</span>
+                            <button type="submit" className="transport-save-btn">
+                              <Save size={16} /> Save Review Details
+                            </button>
+                          </div>
+                        </form>
+
+                        <div className="transport-form-actions">
+                          <span>
+                            {status === "Confirmed"
+                              ? "Document confirmed"
+                              : "Confirm only after checking the uploaded document"}
+                          </span>
+                          <button
+                            type="button"
+                            className="transport-save-btn"
+                            onClick={handleConfirm}
+                            disabled={!attachment?.dataUrl || status === "Confirmed"}
+                          >
+                            <Check size={16} /> Confirm Document
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </main>
+                </div>
+              </>
+            );
+          })()}
         </>
       )}
     </div>
